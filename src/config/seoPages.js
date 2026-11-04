@@ -114,6 +114,23 @@ export const SEO_PAGES = [
     match: { categories: ['Jewellery'], search: ['earring', 'jhumka', 'necklace', 'ring', 'payal'] },
   },
   {
+    // Search Console (Nov 2026): "copper ring", "copper ring for men", "copper jewellery" were the top non-brand queries
+    slug: 'copper-ring-jewellery',
+    label: 'Copper Rings & Jewellery',
+    emoji: '🟠',
+    h1: 'Copper Rings & Copper Jewellery in Jaipur',
+    hi: { h1: 'तांबे की अंगूठी और कॉपर ज्वेलरी – जयपुर', text: 'पुरुषों और महिलाओं के लिए तांबे की अंगूठी, कड़ा और ब्रेसलेट – कनक वृंदावन, सिरसी रोड।' },
+    title: 'Copper Ring for Men & Women in Jaipur | Copper Jewellery – The Divine Corner',
+    description: 'Copper rings for men and women, copper kada and bracelets at The Divine Corner, Kanak Vrindavan, Sirsi Road, Jaipur. Visit the shop or order online with cash on delivery.',
+    intro: 'Traditional and modern copper jewellery — copper rings for men and women, adjustable rings, copper kada and bracelets. Try them on at our shop in Kanak Vrindavan or order online.',
+    items: ['Copper rings for men', 'Copper rings for women', 'Adjustable copper rings', 'Copper kada & bracelets'],
+    faq: [
+      ['Do you have copper rings for men?', 'Yes — plain and designer copper rings in different sizes. Adjustable rings fit most fingers.'],
+      ['Can I try the ring before buying?', 'Yes, visit the shop in Kanak Vrindavan, Sirsi Road and try the size.'],
+    ],
+    match: { categories: [], search: ['copper', 'tamba'] },
+  },
+  {
     slug: 'stationery-shop',
     label: 'Stationery',
     emoji: '✏️',
