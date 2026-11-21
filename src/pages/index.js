@@ -55,8 +55,8 @@ export default function Home({ initial }) {
   return (
     <div className="home-app">
       <Seo
-        title="The Divine Corner, Jaipur | Gift Shop, Pooja Samagri, Laddu Gopal Dress & Stationery"
-        description="Gift shop in Kanak Vrindavan, Jaipur: customized gifts, pooja samagri, Laddu Gopal dresses, bangles, jewellery, stationery, soft toys, RC cars, photo frames, passport size photos & birthday decoration. Cash on delivery."
+        title="The Divine Corner (Divine Store), Jaipur | Gift Shop, Stationery, Toys, Laddu Gopal Items"
+        description="Gift ki shop in Kanak Vrindavan, Jaipur: customized gifts, sticker & postcard printing, urgent passport size photos (home delivery), Laddu Gopal items, stationery, toys, lunch boxes, water bottles & photo frames. Free gift above ₹100."
         path="/"
       />
 

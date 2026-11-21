@@ -46,6 +46,7 @@ export default function LocalLandingPage({ page, products, category }) {
       <header className="seo-hero">
         <span className="seo-emoji" aria-hidden="true">{page.emoji}</span>
         <h1>{page.h1}</h1>
+        {SHOP.offer && <p className="seo-offer">🎁 <b>{SHOP.offer}</b></p>}
         {page.hi && <p className="seo-hi" lang="hi"><b>{page.hi.h1}</b><br />{page.hi.text}</p>}
         <p>{page.intro}</p>
         <div className="seo-cta">

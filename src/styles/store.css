@@ -280,6 +280,7 @@
 .local-footer-links a:hover { color: var(--store-saffron); }
 .local-footer-copy { max-width: var(--store-max); margin: 14px auto 0 !important; font-size: 0.75rem; color: #94a3b8; }
 .seo-hi { font-size: 0.95rem; color: #7c2d12 !important; }
+.seo-offer { display: inline-block; margin: 6px 0; padding: 6px 12px; border-radius: 999px; background: #fef3c7; color: #92400e !important; font-size: 0.9rem; }
 .local-footer-sub { display: block; margin-top: 12px; }
 .home-needs { padding: 0 var(--store-gutter) 8px; max-width: var(--store-max); margin: 0 auto; }
 .seo-table-wrap { overflow-x: auto; }
