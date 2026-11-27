@@ -111,9 +111,13 @@ export function whatsappText(bill, siteUrl) {
     ...bill.items.map(i => `• ${i.productName} × ${i.quantity} @ ${inr(i.unitPrice)} = ${inr(i.subtotal)}`),
     '',
     Number(bill.discount) > 0 ? `You saved: ${inr(bill.discount)}` : null,
+    bill.loyaltyPointsRedeemed > 0 ? `Points used: ${bill.loyaltyPointsRedeemed} (${inr(bill.loyaltyRedeemedValue)} off)` : null,
     `*Total: ${inr(bill.total)}*`,
     `Paid: ${inr(bill.amountPaid)}`,
     Number(bill.amountDue) > 0 ? `*Due: ${inr(bill.amountDue)}*` : null,
+    bill.loyaltyPointsEarned > 0 ? `🎁 +${bill.loyaltyPointsEarned} TDC loyalty points earned` : null,
+    bill.loyaltyBalanceAfter != null && (bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0)
+      ? `Points balance: ${bill.loyaltyBalanceAfter}` : null,
     '',
     'Thank you for shopping with us! 🙏',
     siteUrl ? `Shop online: ${siteUrl}` : null,

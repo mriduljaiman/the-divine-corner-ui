@@ -3,7 +3,10 @@ import { inr, fmtDate } from '../../utils/format';
 /** Printable bill (works on 80mm thermal paper and on A4). */
 export default function Receipt({ bill, site }) {
   if (!bill) return null;
+  const pointsOff = Number(bill.loyaltyRedeemedValue || 0);
+  const bargain = Math.round((Number(bill.discount || 0) - pointsOff) * 100) / 100;
   const saved = Number(bill.discount) > 0;
+  const hasPoints = bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0;
   return (
     <div className="dc-receipt">
       <div className="r-center">
@@ -39,10 +42,20 @@ export default function Receipt({ bill, site }) {
       </table>
       <div className="r-rule" />
       {saved && <div className="r-line"><span>MRP total</span><span>{inr(bill.subtotal)}</span></div>}
-      {saved && <div className="r-line"><span>You saved</span><span>− {inr(bill.discount)}</span></div>}
+      {bargain > 0 && <div className="r-line"><span>You saved</span><span>− {inr(bargain)}</span></div>}
+      {pointsOff > 0 && <div className="r-line"><span>Points used ({bill.loyaltyPointsRedeemed})</span><span>− {inr(pointsOff, { decimals: true })}</span></div>}
       <div className="r-line r-total"><span>TOTAL ({bill.totalQuantity} items)</span><span>{inr(bill.total)}</span></div>
       <div className="r-line"><span>Paid ({bill.paymentMethod})</span><span>{inr(bill.amountPaid)}</span></div>
       {Number(bill.amountDue) > 0 && <div className="r-line r-due"><span>Balance due</span><span>{inr(bill.amountDue)}</span></div>}
+      {hasPoints && !bill.voided && (
+        <>
+          <div className="r-rule" />
+          <div className="r-center r-points">
+            {bill.loyaltyPointsEarned > 0 && <div>+{bill.loyaltyPointsEarned} TDC loyalty points earned</div>}
+            {bill.loyaltyBalanceAfter != null && <div>Points balance: <b>{bill.loyaltyBalanceAfter}</b></div>}
+          </div>
+        </>
+      )}
       {bill.notes && <div className="r-notes">Note: {bill.notes}</div>}
       {bill.voided && <div className="r-void">VOID — {bill.voidReason}</div>}
       <div className="r-rule" />
@@ -69,6 +82,7 @@ export default function Receipt({ bill, site }) {
         .r-total { font-weight: 800; font-size: 14px; border-top: 1px solid #111; margin-top: 4px; padding-top: 6px; }
         .r-due { font-weight: 800; }
         .r-notes { margin-top: 6px; font-size: 11.5px; }
+        .r-points { font-size: 12px; }
         .r-void { margin-top: 8px; text-align: center; font-weight: 800; color: #b91c1c; border: 2px solid #b91c1c; padding: 4px; }
         @media print {
           .dc-receipt { max-width: 80mm; padding: 0; font-size: 12px; }

@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import { cloudinaryService } from '../services/cloudinaryService';
 import { FiUploadCloud, FiX, FiAlertCircle } from 'react-icons/fi';
 import { compressImage, MAX_IMAGE_KB } from '../utils/compressImage';
+import ImageEditor from './ImageEditor';
 
 
 const ImageUpload = ({
@@ -12,7 +13,10 @@ const ImageUpload = ({
   maxSizeMB = 10,
   existingImages = [],
   onRemoveExisting,
+  enableEditor = true,
 }) => {
+  const [editQueue, setEditQueue] = useState([]);
+  const [editedFiles, setEditedFiles] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -35,7 +39,8 @@ const ImageUpload = ({
 
   const handleFiles = async (files) => {
     setError('');
-    const fileArray = Array.from(files);
+    // In single-image mode only the first photo is ever uploaded, so don't make the admin edit the rest.
+    const fileArray = multiple ? Array.from(files) : Array.from(files).slice(0, 1);
 
     if (multiple && fileArray.length + existingImages.length > maxFiles) {
       setError(`Maximum ${maxFiles} images allowed`);
@@ -50,6 +55,32 @@ const ImageUpload = ({
       }
     }
 
+    if (enableEditor) {
+      // Each photo goes through the rotate/crop editor first; upload starts after the last one.
+      setEditQueue(fileArray);
+      setEditedFiles([]);
+      return;
+    }
+    uploadFiles(fileArray);
+  };
+
+  const advanceEditor = (resultFile) => {
+    const done = [...editedFiles, resultFile];
+    if (done.length < editQueue.length) {
+      setEditedFiles(done);
+      return;
+    }
+    setEditQueue([]);
+    setEditedFiles([]);
+    uploadFiles(done);
+  };
+
+  const cancelEditor = () => {
+    setEditQueue([]);
+    setEditedFiles([]);
+  };
+
+  const uploadFiles = async (fileArray) => {
     const newPreviews = fileArray.map((file) => ({
       file,
       preview: URL.createObjectURL(file),
@@ -236,6 +267,19 @@ const ImageUpload = ({
             ))}
           </div>
         </div>
+      )}
+
+      {/* Rotate / crop before upload */}
+      {editQueue.length > 0 && (
+        <ImageEditor
+          key={editedFiles.length}
+          file={editQueue[editedFiles.length]}
+          index={editedFiles.length}
+          total={editQueue.length}
+          onApply={advanceEditor}
+          onSkip={() => advanceEditor(editQueue[editedFiles.length])}
+          onCancel={cancelEditor}
+        />
       )}
 
       {/* Error Message */}

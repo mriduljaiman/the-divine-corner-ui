@@ -5,7 +5,7 @@ import { useRouter } from 'next/router';
 import {
   FiGrid, FiShoppingBag, FiFileText, FiAlertCircle, FiPackage, FiTag, FiLayers,
   FiSearch, FiTruck, FiUsers, FiMenu, FiX, FiLogOut, FiExternalLink, FiMaximize,
-  FiShoppingCart, FiMoreHorizontal,
+  FiShoppingCart, FiMoreHorizontal, FiGift,
 } from 'react-icons/fi';
 import { MdCurrencyRupee } from 'react-icons/md';
 import { useAuth } from '../../context/AuthContext';
@@ -39,7 +39,13 @@ export const ADMIN_NAV = [
       { href: '/admin/expenses', label: 'Expenses', icon: MdCurrencyRupee },
     ],
   },
-  { title: 'People', items: [{ href: '/admin/customers', label: 'Customers', icon: FiUsers }] },
+  {
+    title: 'People',
+    items: [
+      { href: '/admin/customers', label: 'Customers', icon: FiUsers },
+      { href: '/admin/loyalty', label: 'Loyalty Points', icon: FiGift },
+    ],
+  },
 ];
 
 const isActive = (pathname, href) =>

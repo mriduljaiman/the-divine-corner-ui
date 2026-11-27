@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
-import { FiArrowLeft, FiSlash, FiX, FiPercent } from 'react-icons/fi';
+import { FiArrowLeft, FiSlash, FiX, FiPercent, FiEdit2 } from 'react-icons/fi';
 import { MdCurrencyRupee } from 'react-icons/md';
 import { adminLayout } from '../../../components/admin/AdminLayout';
 import BillShare from '../../../components/admin/BillShare';
@@ -99,6 +99,9 @@ export default function BillDetailPage() {
               <FiPercent /> Bargain discount
             </button>
           )}
+          {!bill.voided && (
+            <Link className="adm-btn primary" href={`/admin/pos?edit=${bill.id}`}><FiEdit2 /> Edit bill</Link>
+          )}
           {!bill.voided && <button className="adm-btn danger" onClick={voidIt}><FiSlash /> Void bill</button>}
         </div>
       </div>
@@ -117,6 +120,12 @@ export default function BillDetailPage() {
             <div className="adm-row"><span className="text-muted">Due</span><b className={hasDue ? 'text-danger' : ''}>{inr(bill.amountDue)}</b></div>
             {hasDue && <div className="adm-row"><span className="text-muted">Reminder</span><span>{promiseText(bill.dueDate)}</span></div>}
             {Number(bill.writtenOff) > 0 && <div className="adm-row"><span className="text-muted">Written off</span><b>{inr(bill.writtenOff)}</b></div>}
+            {(bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0) && (
+              <div className="adm-row"><span className="text-muted">Loyalty points</span>
+                <span>{bill.loyaltyPointsRedeemed > 0 && <>−{bill.loyaltyPointsRedeemed} used </>}{bill.loyaltyPointsEarned > 0 && <span className="text-success">+{bill.loyaltyPointsEarned} earned</span>}</span>
+              </div>
+            )}
+            {bill.editCount > 0 && <div className="adm-row"><span className="text-muted">Edited</span><span>{bill.editCount}× · last {fmtDate(bill.editedAt, true)}</span></div>}
             {bill.source === 'MANUAL' && <span className="adm-badge neutral">Manual due entry</span>}
             {bill.items.some(i => i.costPrice != null) && (
               <div className="adm-row"><span className="text-muted">Profit</span>

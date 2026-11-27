@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
   FiCamera, FiCameraOff, FiSearch, FiTrash2, FiMinus, FiPlus, FiEye, FiEyeOff, FiUser, FiPhone,
-  FiCheckCircle, FiX, FiShoppingCart, FiAlertTriangle, FiFileText,
+  FiCheckCircle, FiX, FiShoppingCart, FiAlertTriangle, FiFileText, FiEdit3, FiGift,
 } from 'react-icons/fi';
 import { adminLayout } from '../../components/admin/AdminLayout';
 import BillShare from '../../components/admin/BillShare';
@@ -15,14 +15,20 @@ import { inr, normalizePhone, apiError, todayIso } from '../../utils/format';
 import { invalidateDues } from '../../utils/dues';
 import { extractCode, addToLines, billTotals, loadDraft, saveDraft, clearDraft, beep } from '../../utils/pos';
 import { cloudinaryPad } from '../../utils/cloudinary';
+import { pointsFor, pointsValue, pointsCovering, fmtPoints } from '../../utils/loyalty';
 
 
 const METHODS = [['CASH', 'Cash'], ['UPI', 'UPI'], ['CARD', 'Card']];
+const emptyCustomer = () => ({
+  phone: '', name: '', notes: '', method: 'CASH', paid: '', fullPaid: true, dueDate: '', finalPrice: '', shortfall: '',
+  usePoints: false, redeemPoints: '',
+});
+const emptyManual = () => ({ name: '', qty: '1', price: '' });
 
 export default function PosPage() {
   const router = useRouter();
   const [lines, setLines] = useState([]);
-  const [customer, setCustomer] = useState({ phone: '', name: '', notes: '', method: 'CASH', paid: '', fullPaid: true, dueDate: '', finalPrice: '', shortfall: '' });
+  const [customer, setCustomer] = useState(emptyCustomer());
   const [hydrated, setHydrated] = useState(false);
   const [camera, setCamera] = useState(false);
   const [query, setQuery] = useState('');
@@ -34,6 +40,11 @@ export default function PosPage() {
   const [saving, setSaving] = useState(false);
   const [touched, setTouched] = useState(false);
   const [done, setDone] = useState(null);
+  const [manual, setManual] = useState(null);           // hand-typed item form
+  const [loyaltyRules, setLoyaltyRules] = useState(null);
+  const [points, setPoints] = useState(null);           // customer's loyalty account
+  const [editing, setEditing] = useState(null);         // saved bill being changed (?edit=<id>)
+  const editOldRef = useRef({});                        // productId -> qty on the bill before editing
 
   const cacheRef = useRef(new Map());   // code -> product, avoids re-fetching on repeated scans
   const pendingRef = useRef(new Set()); // codes being looked up right now
@@ -44,16 +55,52 @@ export default function PosPage() {
     if (router.query.scan === '1') setCamera(true);
   }, [router.query.scan]);
 
-  // ---------- draft persistence (survives refresh / accidental navigation)
+  // ---------- draft persistence (survives refresh / accidental navigation); edit mode loads the saved bill instead
+  const editId = typeof router.query.edit === 'string' ? router.query.edit : null;
   useEffect(() => {
-    const d = loadDraft();
-    setLines(d.lines || []);
-    setCustomer(c => ({ ...c, ...(d.customer || {}) }));
-    setHydrated(true);
-  }, []);
+    if (!router.isReady) return;
+    if (!editId) {
+      const d = loadDraft();
+      setLines(d.lines || []);
+      setCustomer(c => ({ ...c, ...(d.customer || {}) }));
+      setHydrated(true);
+      return;
+    }
+    adminService.bill(editId).then(({ data: b }) => {
+      if (b.voided) { showToast.error('A void bill cannot be edited'); router.replace(`/admin/bills/${b.id}`); return; }
+      const old = {};
+      const ls = b.items.map((i, idx) => {
+        const before = Number(i.subtotal) + Number(i.pointsDiscount || 0);   // price before points were used
+        const unit = Math.round((before / i.quantity) * 100) / 100;
+        if (i.productId) old[i.productId] = (old[i.productId] || 0) + i.quantity;
+        return i.productId
+          ? { productId: i.productId, name: i.productName, sku: i.productSku, mrp: Number(i.mrp), cost: i.costPrice != null ? Number(i.costPrice) : null, stock: 9999, unitPrice: unit, qty: i.quantity }
+          : { productId: `m-${idx}-${b.id.slice(0, 6)}`, manual: true, name: i.productName, sku: null, mrp: unit, cost: null, stock: 9999, unitPrice: unit, qty: i.quantity };
+      });
+      editOldRef.current = old;
+      const methodOk = ['CASH', 'UPI', 'CARD'].includes(b.paymentMethod);
+      const later = (b.payments || []).filter(x => x.paymentMethod !== 'WRITE_OFF').reduce((t, x) => t + Number(x.amount), 0);
+      const writtenOff = Number(b.writtenOff || 0);
+      const atBilling = b.paidAtBilling != null ? Number(b.paidAtBilling) : Number(b.amountPaid) - later;
+      setLines(ls);
+      setCustomer({
+        ...emptyCustomer(),
+        phone: b.customerPhone, name: b.customerName || '', notes: b.notes || '',
+        method: methodOk ? b.paymentMethod : 'CASH',
+        fullPaid: Number(b.amountDue) === 0,
+        paid: Number(b.amountDue) === 0 ? '' : String(atBilling),
+        shortfall: Number(b.amountDue) > 0 ? 'DUE' : '',
+        dueDate: b.dueDate || '',
+        usePoints: b.loyaltyPointsRedeemed > 0,
+        redeemPoints: b.loyaltyPointsRedeemed > 0 ? String(b.loyaltyPointsRedeemed) : '',
+      });
+      setEditing({ ...b, already: Math.round((later + writtenOff) * 100) / 100 });
+      setHydrated(true);
+    }).catch(err => { showToast.error(apiError(err, 'Bill not found')); router.replace('/admin/bills'); });
+  }, [router.isReady, editId]);
   useEffect(() => {
-    if (hydrated) saveDraft({ lines, customer });
-  }, [lines, customer, hydrated]);
+    if (hydrated && !editId) saveDraft({ lines, customer });
+  }, [lines, customer, hydrated, editId]);
 
   // Latest lines, updated synchronously so back-to-back scans (before React re-renders) count correctly
   const linesRef = useRef(lines);
@@ -66,12 +113,16 @@ export default function PosPage() {
       return;
     }
     const existing = linesRef.current.find(l => l.productId === product.id);
-    if ((existing?.qty || 0) + 1 > Number(product.stockQuantity)) {
+    // while editing, the qty already on the bill is still "ours" on top of the shelf stock
+    const onBill = editOldRef.current[product.id] || 0;
+    const available = Number(product.stockQuantity) + onBill;
+    if ((existing?.qty || 0) + 1 > available) {
       beep(false);
-      showToast.error(`Only ${product.stockQuantity} in stock for ${product.name}`);
+      showToast.error(`Only ${available} available for ${product.name}`);
       return;
     }
-    const next = addToLines(linesRef.current, product);
+    let next = addToLines(linesRef.current, product);
+    if (onBill) next = next.map(l => (l.productId === product.id ? { ...l, stock: available } : l));
     linesRef.current = next;
     setLines(next);
     beep(true);
@@ -162,6 +213,18 @@ export default function PosPage() {
     return () => { alive = false; };
   }, [phone]);
 
+  // ---------- loyalty points
+  useEffect(() => {
+    adminService.loyaltySettings().then(({ data }) => setLoyaltyRules(data)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    setPoints(null);
+    if (!phone || !loyaltyRules?.enabled) return;
+    let alive = true;
+    adminService.loyaltyCustomer(phone).then(({ data }) => { if (alive) setPoints(data); }).catch(() => {});
+    return () => { alive = false; };
+  }, [phone, loyaltyRules?.enabled, done]);
+
   const totals = useMemo(() => billTotals(lines), [lines]);
   const r2 = (n) => Math.round(n * 100) / 100;
   // Bargain on the whole bill: "₹30 ka saman, ₹20 final" -> ₹10 discount, nothing due
@@ -169,11 +232,27 @@ export default function PosPage() {
   const finalSet = customer.finalPrice !== '' && finalNum > 0 && finalNum < totals.total;
   const priceDiscount = finalSet ? r2(totals.total - finalNum) : 0;
   const priced = r2(totals.total - priceDiscount);
-  const received = customer.fullPaid ? priced : Math.min(Math.max(Number(customer.paid || 0), 0), priced);
-  const gap = r2(priced - received);
+  // Loyalty points come off after the bargain
+  const loyaltyOn = !!loyaltyRules?.enabled;
+  // editing on the same number: this bill's own points are undone first, so they count as available
+  const samePhoneEdit = editing && phone === editing.customerPhone;
+  const balance = Number(points?.balance || 0)
+    + (samePhoneEdit ? Number(editing.loyaltyPointsRedeemed || 0) - Number(editing.loyaltyPointsEarned || 0) : 0);
+  const canRedeem = loyaltyOn && balance > 0 && balance >= Number(loyaltyRules?.minRedeemPoints || 0);
+  const maxRedeem = canRedeem ? Math.min(balance, pointsCovering(priced, loyaltyRules)) : 0;
+  const redeemPts = canRedeem && customer.usePoints
+    ? Math.min(maxRedeem, Math.max(0, Math.floor(customer.redeemPoints === '' ? maxRedeem : Number(customer.redeemPoints) || 0)))
+    : 0;
+  const redeemValue = pointsValue(redeemPts, loyaltyRules);
+  const afterPoints = r2(priced - redeemValue);
+  // money settled on this bill after billing (dues received / written off) — only when editing
+  const already = editing ? editing.already : 0;
+  const received = customer.fullPaid ? afterPoints : Math.min(Math.max(Number(customer.paid || 0), 0) + already, afterPoints);
+  const gap = r2(afterPoints - received);
   // When less money comes in, the cashier must say whether the rest is a bargain or udhaar
   const billDiscount = r2(priceDiscount + (gap > 0 && customer.shortfall === 'DISCOUNT' ? gap : 0));
-  const payable = r2(totals.total - billDiscount);
+  const payable = r2(totals.total - billDiscount - redeemValue);
+  const willEarn = loyaltyOn ? pointsFor(payable, loyaltyRules) : 0;
   const due = gap > 0 && customer.shortfall === 'DUE' ? gap : 0;
 
   const updateLine = (id, patch) => setLines(prev => prev.map(l => (l.productId === id ? { ...l, ...patch } : l)));
@@ -187,11 +266,13 @@ export default function PosPage() {
   const errors = {
     phone: !phone ? 'Enter a valid 10-digit mobile number' : '',
     lines: lines.length === 0 ? 'Scan or add at least one product' : '',
+    names: lines.some(l => l.manual && !String(l.name || '').trim()) ? 'Every typed item needs a name' : '',
     price: lines.some(l => !(Number(l.unitPrice) > 0)) ? 'Every item needs a price' : '',
     finalPrice: customer.finalPrice !== '' && !(finalNum > 0 && finalNum <= totals.total)
       ? `Final price must be between ₹1 and ${inr(totals.total)}` : '',
-    paid: !customer.fullPaid && (customer.paid === '' || Number(customer.paid) < 0 || Number(customer.paid) > priced)
-      ? `Received amount must be between ₹0 and ${inr(priced)}` : '',
+    paid: !customer.fullPaid && (customer.paid === '' || Number(customer.paid) < 0 || Number(customer.paid) > r2(afterPoints - already))
+      ? `Received amount must be between ₹0 and ${inr(r2(afterPoints - already))}` : '',
+    already: already > 0 && afterPoints < already ? `${inr(already)} was already received later on this bill — total can't be less` : '',
     shortfall: gap > 0 && !customer.shortfall ? `₹${gap} kam mila — choose: bargain discount or udhaar (due)` : '',
   };
   const invalid = Object.values(errors).some(Boolean);
@@ -201,20 +282,31 @@ export default function PosPage() {
     if (invalid) { showToast.error(Object.values(errors).find(Boolean)); return; }
     setSaving(true);
     try {
-      const { data } = await adminService.createBill({
+      const payload = {
         customerName: customer.name.trim() || null,
         customerPhone: phone,
         paymentMethod: customer.method,
-        amountPaid: received,
+        amountPaid: r2(Math.max(0, received - already)),
         billDiscount: billDiscount > 0 ? billDiscount : null,
+        redeemPoints: redeemPts > 0 ? redeemPts : null,
         notes: customer.notes.trim() || null,
         dueDate: due > 0 && customer.dueDate ? customer.dueDate : null,
-        items: lines.map(l => ({ productId: l.productId, quantity: l.qty, unitPrice: Number(l.unitPrice) })),
-      });
+        items: lines.map(l => (l.manual
+          ? { productId: null, name: l.name.trim(), quantity: l.qty, unitPrice: Number(l.unitPrice) }
+          : { productId: l.productId, quantity: l.qty, unitPrice: Number(l.unitPrice) })),
+      };
+      if (editing) {
+        await adminService.updateBill(editing.id, payload);
+        invalidateDues();
+        showToast.success(`Bill ${editing.billNumber} updated`);
+        router.replace(`/admin/bills/${editing.id}`);
+        return;
+      }
+      const { data } = await adminService.createBill(payload);
       cacheRef.current.clear(); // stock changed
       clearDraft();
       setLines([]);
-      setCustomer({ phone: '', name: '', notes: '', method: 'CASH', paid: '', fullPaid: true, dueDate: '', finalPrice: '', shortfall: '' });
+      setCustomer(emptyCustomer());
       setTouched(false);
       setShowCost(new Set());
       invalidateDues();
@@ -227,10 +319,28 @@ export default function PosPage() {
     }
   };
 
+  // ---------- items that are not in the product list (typed by hand, no stock change)
+  const addManual = (e) => {
+    e.preventDefault();
+    const name = manual.name.trim();
+    const qty = Math.floor(Number(manual.qty));
+    const price = Number(manual.price);
+    if (!name) { showToast.error('Item name likho'); return; }
+    if (!(qty >= 1)) { showToast.error('Qty kam se kam 1'); return; }
+    if (!(price > 0)) { showToast.error('Price daalo'); return; }
+    const line = {
+      productId: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, manual: true,
+      name, sku: null, mrp: price, cost: null, stock: 9999, unitPrice: price, qty,
+    };
+    setLines(prev => [line, ...prev]);
+    setManual(emptyManual());
+    beep(true);
+  };
+
   const clearAll = () => {
     if (lines.length && !confirm('Clear this bill?')) return;
     setLines([]);
-    setCustomer({ phone: '', name: '', notes: '', method: 'CASH', paid: '', fullPaid: true, dueDate: '', finalPrice: '', shortfall: '' });
+    setCustomer(emptyCustomer());
     setTouched(false);
   };
 
@@ -238,6 +348,12 @@ export default function PosPage() {
     <div className="pos">
       {/* ------------------------------------------------ left: scan + items */}
       <section className="pos-left">
+        {editing && (
+          <div className="pos-editing">
+            <FiEdit3 /> <span>Editing bill <b>{editing.billNumber}</b> — items, price, points, payment, notes, mobile sab change kar sakte ho.</span>
+            <Link href={`/admin/bills/${editing.id}`} className="adm-btn sm ghost">Cancel</Link>
+          </div>
+        )}
         <div className="adm-card pos-scan-card">
           <form onSubmit={submitQuery} className="pos-search">
             <div className="adm-input-group" style={{ flex: 1 }}>
@@ -286,7 +402,10 @@ export default function PosPage() {
         <div className="adm-card" style={{ marginTop: 16 }}>
           <div className="adm-card-head">
             <h2 className="adm-card-title"><FiShoppingCart style={{ verticalAlign: -2 }} /> Items ({totals.qty})</h2>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="adm-btn sm" onClick={() => setManual(m => (m ? null : emptyManual()))}>
+                <FiEdit3 /> Type item
+              </button>
               <button type="button" className="adm-btn sm ghost" onClick={() => setShowCost(s => (s.size === lines.length ? new Set() : new Set(lines.map(l => l.productId))))}
                 disabled={!lines.length} title="Show / hide buying prices">
                 {showCost.size && showCost.size === lines.length ? <FiEyeOff /> : <FiEye />} Cost
@@ -295,11 +414,26 @@ export default function PosPage() {
             </div>
           </div>
 
+          {manual && (
+            <form className="pos-manual" onSubmit={addManual}>
+              <div className="adm-card-sub" style={{ marginBottom: 8 }}>Item list me nahi hai? Naam, qty aur price likh ke add karo (stock change nahi hoga).</div>
+              <div className="pos-manual-row">
+                <input className="adm-input" placeholder="Item name" maxLength={200} autoFocus value={manual.name}
+                  onChange={e => setManual(m => ({ ...m, name: e.target.value }))} aria-label="Item name" />
+                <input className="adm-input" type="number" inputMode="numeric" min="1" step="1" placeholder="Qty" value={manual.qty}
+                  onChange={e => setManual(m => ({ ...m, qty: e.target.value }))} aria-label="Quantity" style={{ width: 80 }} />
+                <input className="adm-input" type="number" inputMode="decimal" min="0" step="0.01" placeholder="Price ₹ (each)" value={manual.price}
+                  onChange={e => setManual(m => ({ ...m, price: e.target.value }))} aria-label="Price per unit" style={{ width: 130 }} />
+                <button className="adm-btn primary"><FiPlus /> Add</button>
+              </div>
+            </form>
+          )}
+
           {lines.length === 0 ? (
             <div className="adm-empty">
               <FiCamera />
               <h3>Scan a product to start the bill</h3>
-              <p>Use the camera, a USB scanner, or search above.</p>
+              <p>Use the camera, a USB scanner, search above — or &quot;Type item&quot; for things not in the list.</p>
             </div>
           ) : (
             <div className="pos-lines">
@@ -311,15 +445,20 @@ export default function PosPage() {
                   <div key={l.productId} className={`pos-line ${flash === l.productId ? 'flash' : ''}`}>
                     <div className="pos-line-main">
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div className="pos-line-name">{l.name}</div>
+                        {l.manual ? (
+                          <input className={`adm-input pos-line-name-input ${touched && !l.name.trim() ? 'invalid' : ''}`} value={l.name}
+                            maxLength={200} onChange={e => updateLine(l.productId, { name: e.target.value })} aria-label="Item name" />
+                        ) : <div className="pos-line-name">{l.name}</div>}
                         <div className="adm-card-sub">
-                          {l.sku} · MRP {inr(l.mrp)} · {l.stock - l.qty} left
+                          {l.manual ? <span className="adm-badge neutral">Typed item · no stock</span> : <>{l.sku} · MRP {inr(l.mrp)}{l.stock < 9999 ? ` · ${l.stock - l.qty} left` : ''}</>}
                         </div>
                       </div>
-                      <button type="button" className="adm-icon-btn" onClick={() => toggleCost(l.productId)}
-                        aria-label="Show buying price" title="Show buying price">
-                        {costOpen ? <FiEyeOff /> : <FiEye />}
-                      </button>
+                      {!l.manual && (
+                        <button type="button" className="adm-icon-btn" onClick={() => toggleCost(l.productId)}
+                          aria-label="Show buying price" title="Show buying price">
+                          {costOpen ? <FiEyeOff /> : <FiEye />}
+                        </button>
+                      )}
                       <button type="button" className="adm-icon-btn" onClick={() => removeLine(l.productId)} aria-label="Remove item">
                         <FiTrash2 />
                       </button>
@@ -341,7 +480,7 @@ export default function PosPage() {
                           type="number" inputMode="decimal" min="0" step="0.01"
                           className={`adm-input ${touched && !(Number(l.unitPrice) > 0) ? 'invalid' : ''}`}
                           value={l.unitPrice}
-                          onChange={e => updateLine(l.productId, { unitPrice: e.target.value })}
+                          onChange={e => updateLine(l.productId, l.manual ? { unitPrice: e.target.value, mrp: Number(e.target.value) || 0 } : { unitPrice: e.target.value })}
                           aria-label={`Selling price for ${l.name}`}
                         />
                       </label>
@@ -382,6 +521,11 @@ export default function PosPage() {
             {prevDue && prevDue.bills > 0 && prevDue.due === 0 && (
               <span className="adm-badge success" style={{ alignSelf: 'flex-start' }}>Returning customer · {prevDue.bills} bills</span>
             )}
+            {loyaltyOn && points && (
+              <span className="adm-badge info" style={{ alignSelf: 'flex-start' }}>
+                <FiGift style={{ verticalAlign: -2 }} /> {fmtPoints(points.balance)} points · worth {inr(points.balanceValue)}
+              </span>
+            )}
           </div>
           <div className="adm-field">
             <label className="adm-label" htmlFor="pos-name">Name</label>
@@ -413,7 +557,33 @@ export default function PosPage() {
           {billDiscount > 0 && (
             <div className="adm-row"><span className="text-muted">Bargain discount (not a due)</span><span className="text-success">− {inr(billDiscount)}</span></div>
           )}
+          {canRedeem && lines.length > 0 && (
+            <div className="pos-points">
+              <label className="pos-switch">
+                <input type="checkbox" checked={customer.usePoints}
+                  onChange={e => setCustomer(c => ({ ...c, usePoints: e.target.checked, redeemPoints: '' }))} />
+                <span><FiGift style={{ verticalAlign: -2 }} /> Use {loyaltyRules.programName} ({fmtPoints(balance)} available)</span>
+              </label>
+              {customer.usePoints && (
+                <div className="pos-points-row">
+                  <input className="adm-input" type="number" inputMode="numeric" min="0" max={maxRedeem} step="1"
+                    value={customer.redeemPoints === '' ? maxRedeem : customer.redeemPoints}
+                    onChange={e => setCustomer(c => ({ ...c, redeemPoints: e.target.value }))} aria-label="Points to use" />
+                  <span className="adm-card-sub">of max {fmtPoints(maxRedeem)} points</span>
+                </div>
+              )}
+            </div>
+          )}
+          {loyaltyOn && points && balance > 0 && !canRedeem && (
+            <div className="adm-hint" style={{ margin: '6px 0' }}>Points can be used from {fmtPoints(loyaltyRules.minRedeemPoints)} onwards.</div>
+          )}
+          {redeemValue > 0 && (
+            <div className="adm-row"><span className="text-muted">Points used ({fmtPoints(redeemPts)})</span><span className="text-success">− {inr(redeemValue, { decimals: true })}</span></div>
+          )}
           <div className="adm-row total"><span>Total</span><span>{inr(payable)}</span></div>
+          {loyaltyOn && phone && willEarn > 0 && (
+            <div className="adm-row"><span className="text-muted">Points to be earned</span><span className="text-success">+ {fmtPoints(willEarn)}</span></div>
+          )}
 
           <div className="adm-chips" style={{ margin: '12px 0' }}>
             {METHODS.map(([v, label]) => (
@@ -424,18 +594,22 @@ export default function PosPage() {
 
           <label className="pos-switch">
             <input type="checkbox" checked={customer.fullPaid}
-              onChange={e => setCustomer(c => ({ ...c, fullPaid: e.target.checked, shortfall: '', paid: e.target.checked ? '' : String(priced) }))} />
+              onChange={e => setCustomer(c => ({ ...c, fullPaid: e.target.checked, shortfall: '', paid: e.target.checked ? '' : String(r2(afterPoints - already)) }))} />
             <span>Paid in full</span>
           </label>
 
           {!customer.fullPaid && (
             <div className="adm-field" style={{ marginTop: 10 }}>
-              <label className="adm-label" htmlFor="pos-paid">Amount received now</label>
+              <label className="adm-label" htmlFor="pos-paid">{editing ? 'Amount received at billing' : 'Amount received now'}</label>
               <input id="pos-paid" className={`adm-input ${touched && errors.paid ? 'invalid' : ''}`} type="number" inputMode="decimal"
                 min="0" step="0.01" value={customer.paid} onChange={e => setCustomer(c => ({ ...c, paid: e.target.value }))} />
               {touched && errors.paid && <span className="adm-error-text">{errors.paid}</span>}
             </div>
           )}
+          {already > 0 && (
+            <div className="adm-row"><span className="text-muted">Received later on this bill</span><span>{inr(already)}</span></div>
+          )}
+          {touched && errors.already && <span className="adm-error-text">{errors.already}</span>}
           {gap > 0 && (
             <div className={`pos-gap ${touched && errors.shortfall ? 'invalid' : ''}`}>
               <div><b>{inr(gap)}</b> kam mila — ye kya hai?</div>
@@ -465,7 +639,7 @@ export default function PosPage() {
           </div>
 
           <button type="button" className="adm-btn primary lg block" style={{ marginTop: 16 }} onClick={saveBill} disabled={saving}>
-            <FiCheckCircle /> {saving ? 'Saving…' : `Save bill · ${inr(payable)}`}
+            <FiCheckCircle /> {saving ? 'Saving…' : `${editing ? 'Save changes' : 'Save bill'} · ${inr(payable)}`}
           </button>
           <Link href="/admin/bills" className="adm-btn ghost block sm" style={{ marginTop: 8 }}><FiFileText /> Previous bills</Link>
         </div>
@@ -546,6 +720,18 @@ export default function PosPage() {
           display: flex; justify-content: space-between; margin-top: 12px; padding: 10px 12px; border-radius: 10px;
           background: var(--adm-danger-soft); color: var(--adm-danger); font-size: 0.9rem;
         }
+        .pos-manual { margin-bottom: 12px; padding: 12px; border: 1.5px dashed var(--adm-border); border-radius: 12px; background: var(--adm-surface-2); }
+        .pos-manual-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .pos-manual-row > :global(.adm-input:first-child) { flex: 1; min-width: 160px; }
+        :global(.pos-line-name-input) { height: 36px; font-weight: 700; margin-bottom: 4px; }
+        .pos-points { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--adm-primary-soft); }
+        .pos-points-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+        .pos-points-row :global(.adm-input) { width: 120px; height: 38px; }
+        .pos-editing {
+          display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 12px; border-radius: 12px;
+          background: var(--adm-accent-soft); border: 1.5px solid #fde68a; font-size: 0.9rem;
+        }
+        .pos-editing span { flex: 1; }
         .pos-mobile-bar { display: none; }
         @media (max-width: 1023px) {
           .pos { grid-template-columns: 1fr; }

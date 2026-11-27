@@ -18,6 +18,7 @@ export const adminService = {
   createBill: (data) => api.post('/admin/pos/bills', data),
   bills: (params) => api.get(`/admin/pos/bills${qs(params)}`),
   bill: (id) => api.get(`/admin/pos/bills/${id}`),
+  updateBill: (id, data) => api.put(`/admin/pos/bills/${id}`, data),
   recordPayment: (id, data) => api.post(`/admin/pos/bills/${id}/payments`, data),
   voidBill: (id, reason) => api.post(`/admin/pos/bills/${id}/void`, { reason }),
   dues: () => api.get('/admin/pos/dues'),
@@ -28,6 +29,13 @@ export const adminService = {
   markReminded: (phone) => api.post(`/admin/pos/customers/${encodeURIComponent(phone)}/reminded`),
   customerBills: (phone) => api.get(`/admin/pos/customers/${encodeURIComponent(phone)}/bills`),
   collectFromCustomer: (phone, data) => api.post(`/admin/pos/customers/${encodeURIComponent(phone)}/payments`, data),
+
+  // loyalty points
+  loyaltySettings: () => api.get('/admin/loyalty/settings'),
+  saveLoyaltySettings: (data) => api.put('/admin/loyalty/settings', data),
+  loyaltyCustomers: (params) => api.get(`/admin/loyalty/customers${qs(params)}`),
+  loyaltyCustomer: (phone) => api.get(`/admin/loyalty/customers/${encodeURIComponent(phone)}`),
+  adjustLoyalty: (phone, data) => api.post(`/admin/loyalty/customers/${encodeURIComponent(phone)}/adjust`, data),
 
   // expenses
   expenses: (params) => api.get(`/admin/expenses${qs(params)}`),
