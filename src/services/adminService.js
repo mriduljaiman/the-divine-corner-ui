@@ -35,6 +35,11 @@ export const adminService = {
   saveLoyaltySettings: (data) => api.put('/admin/loyalty/settings', data),
   loyaltyCustomers: (params) => api.get(`/admin/loyalty/customers${qs(params)}`),
   loyaltyCustomer: (phone) => api.get(`/admin/loyalty/customers/${encodeURIComponent(phone)}`),
+  loyaltyGifts: (activeOnly = false) => api.get(`/admin/loyalty/gifts${activeOnly ? '?activeOnly=true' : ''}`),
+  addLoyaltyGift: (data) => api.post('/admin/loyalty/gifts', data),
+  updateLoyaltyGift: (id, data) => api.put(`/admin/loyalty/gifts/${id}`, data),
+  deleteLoyaltyGift: (id) => api.delete(`/admin/loyalty/gifts/${id}`),
+  giveLoyaltyGift: (phone, data) => api.post(`/admin/loyalty/customers/${encodeURIComponent(phone)}/gift`, data),
   adjustLoyalty: (phone, data) => api.post(`/admin/loyalty/customers/${encodeURIComponent(phone)}/adjust`, data),
 
   // expenses

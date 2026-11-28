@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/authService';
+import LoyaltyCard from '../components/LoyaltyCard';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -67,6 +68,8 @@ export default function ProfilePage() {
     <div className="profile-page">
       <div className="container">
         <h1>My Profile</h1>
+
+        {user && <LoyaltyCard phoneKey={user.phone || ''} />}
 
         {message && (
           <div className={`message ${message.includes('success') ? 'success' : 'error'}`}>

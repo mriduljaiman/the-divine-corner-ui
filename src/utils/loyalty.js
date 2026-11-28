@@ -26,4 +26,5 @@ export const TX_LABEL = {
   EARN_REVERSED: 'Bill voided (earned taken back)',
   REDEEM_REFUNDED: 'Bill voided (used points returned)',
   ADJUST: 'Manual adjustment',
+  GIFT: 'Free gift',
 };

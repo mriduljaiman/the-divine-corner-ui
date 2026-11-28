@@ -6,7 +6,7 @@ export default function Receipt({ bill, site }) {
   const pointsOff = Number(bill.loyaltyRedeemedValue || 0);
   const bargain = Math.round((Number(bill.discount || 0) - pointsOff) * 100) / 100;
   const saved = Number(bill.discount) > 0;
-  const hasPoints = bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0;
+  const hasPoints = bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0 || bill.loyaltyGiftPoints > 0;
   return (
     <div className="dc-receipt">
       <div className="r-center">
@@ -51,6 +51,7 @@ export default function Receipt({ bill, site }) {
         <>
           <div className="r-rule" />
           <div className="r-center r-points">
+            {bill.loyaltyGiftPoints > 0 && <div>🎁 Free gift: {bill.loyaltyGifts} ({bill.loyaltyGiftPoints} points)</div>}
             {bill.loyaltyPointsEarned > 0 && <div>+{bill.loyaltyPointsEarned} TDC loyalty points earned</div>}
             {bill.loyaltyBalanceAfter != null && <div>Points balance: <b>{bill.loyaltyBalanceAfter}</b></div>}
           </div>

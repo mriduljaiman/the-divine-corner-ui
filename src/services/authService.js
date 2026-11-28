@@ -7,5 +7,6 @@ export const authService = {
   register: (userData) => api.post('/auth/register', userData),
   logout: () => api.post('/auth/logout'),
   getProfile: () => api.get('/users/profile'),
+  myLoyalty: () => api.get('/users/loyalty'),
   updateProfile: (data) => api.put('/users/profile', data),
 };

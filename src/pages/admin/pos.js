@@ -21,7 +21,7 @@ import { pointsFor, pointsValue, pointsCovering, fmtPoints } from '../../utils/l
 const METHODS = [['CASH', 'Cash'], ['UPI', 'UPI'], ['CARD', 'Card']];
 const emptyCustomer = () => ({
   phone: '', name: '', notes: '', method: 'CASH', paid: '', fullPaid: true, dueDate: '', finalPrice: '', shortfall: '',
-  usePoints: false, redeemPoints: '',
+  usePoints: false, redeemPoints: '', gifts: [],
 });
 const emptyManual = () => ({ name: '', qty: '1', price: '' });
 
@@ -43,6 +43,7 @@ export default function PosPage() {
   const [manual, setManual] = useState(null);           // hand-typed item form
   const [loyaltyRules, setLoyaltyRules] = useState(null);
   const [points, setPoints] = useState(null);           // customer's loyalty account
+  const [giftList, setGiftList] = useState([]);         // free gifts that can be taken for points
   const [editing, setEditing] = useState(null);         // saved bill being changed (?edit=<id>)
   const editOldRef = useRef({});                        // productId -> qty on the bill before editing
 
@@ -92,6 +93,7 @@ export default function PosPage() {
         shortfall: Number(b.amountDue) > 0 ? 'DUE' : '',
         dueDate: b.dueDate || '',
         usePoints: b.loyaltyPointsRedeemed > 0,
+        gifts: b.loyaltyGiftIds || [],
         redeemPoints: b.loyaltyPointsRedeemed > 0 ? String(b.loyaltyPointsRedeemed) : '',
       });
       setEditing({ ...b, already: Math.round((later + writtenOff) * 100) / 100 });
@@ -216,6 +218,7 @@ export default function PosPage() {
   // ---------- loyalty points
   useEffect(() => {
     adminService.loyaltySettings().then(({ data }) => setLoyaltyRules(data)).catch(() => {});
+    adminService.loyaltyGifts(true).then(({ data }) => setGiftList(data)).catch(() => {});
   }, []);
   useEffect(() => {
     setPoints(null);
@@ -237,9 +240,12 @@ export default function PosPage() {
   // editing on the same number: this bill's own points are undone first, so they count as available
   const samePhoneEdit = editing && phone === editing.customerPhone;
   const balance = Number(points?.balance || 0)
-    + (samePhoneEdit ? Number(editing.loyaltyPointsRedeemed || 0) - Number(editing.loyaltyPointsEarned || 0) : 0);
+    + (samePhoneEdit ? Number(editing.loyaltyPointsRedeemed || 0) + Number(editing.loyaltyGiftPoints || 0) - Number(editing.loyaltyPointsEarned || 0) : 0);
+  // free gifts chosen for this bill (paid with points, not money)
+  const chosenGifts = (customer.gifts || []).map(id => giftList.find(g => g.id === id)).filter(Boolean);
+  const giftPts = chosenGifts.reduce((t, g) => t + Number(g.pointsCost), 0);
   const canRedeem = loyaltyOn && balance > 0 && balance >= Number(loyaltyRules?.minRedeemPoints || 0);
-  const maxRedeem = canRedeem ? Math.min(balance, pointsCovering(priced, loyaltyRules)) : 0;
+  const maxRedeem = canRedeem ? Math.max(0, Math.min(balance - giftPts, pointsCovering(priced, loyaltyRules))) : 0;
   const redeemPts = canRedeem && customer.usePoints
     ? Math.min(maxRedeem, Math.max(0, Math.floor(customer.redeemPoints === '' ? maxRedeem : Number(customer.redeemPoints) || 0)))
     : 0;
@@ -289,6 +295,7 @@ export default function PosPage() {
         amountPaid: r2(Math.max(0, received - already)),
         billDiscount: billDiscount > 0 ? billDiscount : null,
         redeemPoints: redeemPts > 0 ? redeemPts : null,
+        giftIds: canRedeem && chosenGifts.length ? chosenGifts.map(g => g.id) : null,
         notes: customer.notes.trim() || null,
         dueDate: due > 0 && customer.dueDate ? customer.dueDate : null,
         items: lines.map(l => (l.manual
@@ -572,7 +579,29 @@ export default function PosPage() {
                   <span className="adm-card-sub">of max {fmtPoints(maxRedeem)} points</span>
                 </div>
               )}
+              {giftList.length > 0 && (
+                <div className="pos-gifts">
+                  <div className="adm-card-sub" style={{ margin: '10px 0 6px' }}>Ya points se free gift do (bill me minus nahi hoga):</div>
+                  <div className="adm-chips">
+                    {giftList.map(g => {
+                      const on = (customer.gifts || []).includes(g.id);
+                      const left = balance - redeemPts - giftPts;
+                      const tooMuch = !on && Number(g.pointsCost) > left;
+                      return (
+                        <button key={g.id} type="button" className={`adm-chip ${on ? 'active' : ''}`} disabled={tooMuch}
+                          title={tooMuch ? 'Points kam hai' : ''}
+                          onClick={() => setCustomer(c => ({ ...c, gifts: on ? c.gifts.filter(x => x !== g.id) : [...(c.gifts || []), g.id] }))}>
+                          {g.name} · {fmtPoints(g.pointsCost)} pts
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
+          )}
+          {giftPts > 0 && canRedeem && (
+            <div className="adm-row"><span className="text-muted">Free gift: {chosenGifts.map(g => g.name).join(', ')}</span><span>{fmtPoints(giftPts)} pts</span></div>
           )}
           {loyaltyOn && points && balance > 0 && !canRedeem && (
             <div className="adm-hint" style={{ margin: '6px 0' }}>Points can be used from {fmtPoints(loyaltyRules.minRedeemPoints)} onwards.</div>

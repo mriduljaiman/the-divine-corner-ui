@@ -1,7 +1,7 @@
 // ============ pages/admin/loyalty.js — TDC loyalty points: rules + customer balances ============
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { FiGift, FiSearch, FiSave, FiX, FiPlus, FiMinus } from 'react-icons/fi';
+import { FiGift, FiSearch, FiSave, FiX, FiPlus, FiMinus, FiTrash2 } from 'react-icons/fi';
 import { adminLayout } from '../../components/admin/AdminLayout';
 import { adminService } from '../../services/adminService';
 import { showToast } from '../../utils/toast';
@@ -33,6 +33,73 @@ export default function LoyaltyPage() {
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(null);       // account being viewed
   const [adjust, setAdjust] = useState(null);   // { phone, name, sign, points, note }
+  const [busy, setBusy] = useState(false);      // blocks double taps on save buttons
+  const [gifts, setGifts] = useState(null);
+  const [newGift, setNewGift] = useState({ name: '', pointsCost: '' });
+  const [giftFor, setGiftFor] = useState('');   // gift id chosen in the customer popup
+
+  const loadGifts = () => adminService.loyaltyGifts()
+    .then(({ data }) => setGifts(data))
+    .catch(err => { setGifts([]); showToast.error(apiError(err)); });
+  useEffect(() => { loadGifts(); }, []);
+
+  const addGift = async (e) => {
+    e.preventDefault();
+    const name = newGift.name.trim();
+    const cost = Math.floor(Number(newGift.pointsCost));
+    if (!name) { showToast.error('Gift ka naam likho'); return; }
+    if (!(cost >= 1)) { showToast.error('Kitne points me milega, likho'); return; }
+    if (busy) return;
+    setBusy(true);
+    try {
+      await adminService.addLoyaltyGift({ name, pointsCost: cost, active: true });
+      setNewGift({ name: '', pointsCost: '' });
+      showToast.success(`${name} added`);
+      loadGifts();
+    } catch (err) {
+      showToast.error(apiError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateGift = async (g, patch) => {
+    try {
+      await adminService.updateLoyaltyGift(g.id, { name: g.name, pointsCost: g.pointsCost, active: g.active, ...patch });
+      loadGifts();
+    } catch (err) {
+      showToast.error(apiError(err));
+    }
+  };
+
+  const removeGift = async (g) => {
+    if (!confirm(`Remove ${g.name} from the gift list?`)) return;
+    try {
+      await adminService.deleteLoyaltyGift(g.id);
+      loadGifts();
+    } catch (err) {
+      showToast.error(apiError(err));
+    }
+  };
+
+  const giveGift = async () => {
+    const g = (gifts || []).find(x => x.id === giftFor);
+    if (!g || busy) return;
+    if (!confirm(`${g.name} dena hai? ${fmtPoints(g.pointsCost)} points katenge.`)) return;
+    setBusy(true);
+    try {
+      const { data } = await adminService.giveLoyaltyGift(open.customerPhone, { giftId: g.id, customerName: open.customerName || null });
+      showToast.success(`${g.name} given · ${fmtPoints(g.pointsCost)} points used`);
+      setOpen(data);
+      setGiftFor('');
+      loadList();
+      loadSettings();
+    } catch (err) {
+      showToast.error(apiError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const loadSettings = () => adminService.loyaltySettings()
     .then(({ data }) => { setSettings(data); setForm(toForm(data)); })
@@ -63,7 +130,7 @@ export default function LoyaltyPage() {
     setSaving(true);
     try {
       const { data } = await adminService.saveLoyaltySettings({
-        enabled: form.enabled,
+        enabled: form.earnOnPos || form.earnOnOnline || form.earnOnManual,
         programName: form.programName.trim(),
         earnPercent: pct,
         pointsPerRupee: ppr,
@@ -104,6 +171,8 @@ export default function LoyaltyPage() {
     if (!phone) { showToast.error('Enter a valid 10-digit mobile number'); return; }
     if (!(pts > 0)) { showToast.error('Enter points'); return; }
     if (adjust.note.trim().length < 2) { showToast.error('Write a reason'); return; }
+    if (busy) return;
+    setBusy(true);
     try {
       const { data } = await adminService.adjustLoyalty(phone, {
         points: adjust.sign * pts,
@@ -117,6 +186,8 @@ export default function LoyaltyPage() {
       loadSettings();
     } catch (err) {
       showToast.error(apiError(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -183,11 +254,6 @@ export default function LoyaltyPage() {
             <form className="adm-card" onSubmit={saveSettings}>
               <h2 className="adm-card-title" style={{ marginBottom: 14 }}>Program settings</h2>
 
-              <label className="lp-switch">
-                <input type="checkbox" checked={form.enabled} onChange={e => setForm(f => ({ ...f, enabled: e.target.checked }))} />
-                <span>Loyalty points ON</span>
-              </label>
-
               <div className="adm-field">
                 <label className="adm-label" htmlFor="lp-name">Program name</label>
                 <input id="lp-name" className="adm-input" maxLength={60} value={form.programName}
@@ -211,13 +277,16 @@ export default function LoyaltyPage() {
               </div>
 
               <div className="adm-field">
-                <span className="adm-label">Points kahan milenge</span>
+                <span className="adm-label">Points kahan milenge (jo tick hai wahan points chalenge)</span>
                 {CHANNELS.map(([key, label, hint]) => (
                   <label key={key} className="lp-check">
                     <input type="checkbox" checked={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.checked }))} />
                     <span><b>{label}</b><span className="adm-card-sub" style={{ display: 'block' }}>{hint}</span></span>
                   </label>
                 ))}
+                {!form.earnOnPos && !form.earnOnOnline && !form.earnOnManual && (
+                  <span className="adm-error-text">Kuch bhi tick nahi hai — loyalty points band rahenge.</span>
+                )}
               </div>
 
               <div className="lp-example">
@@ -231,6 +300,38 @@ export default function LoyaltyPage() {
               {settings?.updatedAt && <p className="adm-hint" style={{ marginTop: 8 }}>Last changed {fmtDate(settings.updatedAt, true)}</p>}
             </form>
           )}
+
+          <div className="adm-card" style={{ marginTop: 16 }}>
+            <h2 className="adm-card-title" style={{ marginBottom: 4 }}>Free gifts for points</h2>
+            <p className="adm-card-sub" style={{ marginBottom: 12 }}>
+              Jo customer bill me points minus nahi karwana chahta, wo points se ye gift le sakta hai.
+            </p>
+            <form className="lp-gift-add" onSubmit={addGift}>
+              <input className="adm-input" placeholder="New gift, e.g. Wall hook" maxLength={100} value={newGift.name}
+                onChange={e => setNewGift(g => ({ ...g, name: e.target.value }))} aria-label="Gift name" />
+              <input className="adm-input" type="number" inputMode="numeric" min="1" step="1" placeholder="Points" value={newGift.pointsCost}
+                onChange={e => setNewGift(g => ({ ...g, pointsCost: e.target.value }))} aria-label="Points needed" style={{ width: 90 }} />
+              <button className="adm-btn primary" disabled={busy}><FiPlus /> Add</button>
+            </form>
+            {!gifts ? <div className="adm-skel" style={{ height: 80, marginTop: 10 }} /> : gifts.length === 0 ? (
+              <p className="adm-card-sub" style={{ marginTop: 10 }}>No gifts yet — add wall hooks, whistle… above.</p>
+            ) : (
+              <div className="lp-gifts">
+                {gifts.map(g => (
+                  <div key={g.id} className={`lp-gift ${g.active ? '' : 'off'}`}>
+                    <span className="lp-gift-name">{g.name}</span>
+                    <input className="adm-input" type="number" min="1" step="1" defaultValue={g.pointsCost} aria-label={`Points for ${g.name}`}
+                      onBlur={e => { const v = Math.floor(Number(e.target.value)); if (v >= 1 && v !== g.pointsCost) updateGift(g, { pointsCost: v }); }} />
+                    <span className="adm-card-sub">pts</span>
+                    <label className="lp-gift-on" title="Show at the counter">
+                      <input type="checkbox" checked={g.active} onChange={e => updateGift(g, { active: e.target.checked })} /> On
+                    </label>
+                    <button type="button" className="adm-icon-btn" onClick={() => removeGift(g)} aria-label={`Remove ${g.name}`}><FiTrash2 /></button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
       </div>
 
@@ -252,6 +353,20 @@ export default function LoyaltyPage() {
                 <button className="adm-btn sm" onClick={() => setAdjust({ phone: open.customerPhone, name: open.customerName || '', sign: -1, points: '', note: '' })}><FiMinus /> Remove</button>
                 <Link className="adm-btn sm ghost" href={`/admin/dues/${open.customerPhone}`}>Khata</Link>
               </div>
+              {(gifts || []).some(g => g.active) && (
+                <div className="lp-give">
+                  <FiGift />
+                  <select className="adm-input" value={giftFor} onChange={e => setGiftFor(e.target.value)} aria-label="Choose a gift">
+                    <option value="">Free gift do…</option>
+                    {gifts.filter(g => g.active).map(g => (
+                      <option key={g.id} value={g.id} disabled={g.pointsCost > open.balance}>
+                        {g.name} — {fmtPoints(g.pointsCost)} pts{g.pointsCost > open.balance ? ' (points kam hai)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="adm-btn sm primary" disabled={!giftFor || busy} onClick={giveGift}>Give</button>
+                </div>
+              )}
               {open.transactions.length === 0 ? <p className="adm-card-sub">No points activity yet.</p> : (
                 <div className="adm-table-wrap">
                   <table className="adm-table">
@@ -312,7 +427,7 @@ export default function LoyaltyPage() {
                 <input className="adm-input" maxLength={300} placeholder="e.g. opening balance from old register" value={adjust.note}
                   onChange={e => setAdjust(a => ({ ...a, note: e.target.value }))} />
               </div>
-              <button className="adm-btn primary block">Save</button>
+              <button className="adm-btn primary block" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
             </div>
           </form>
         </div>
@@ -321,6 +436,16 @@ export default function LoyaltyPage() {
       <style jsx>{`
         .lp-switch { display: flex; align-items: center; gap: 10px; font-weight: 700; margin-bottom: 14px; cursor: pointer; }
         .lp-switch input { width: 18px; height: 18px; accent-color: var(--adm-primary); }
+        .lp-gift-add { display: flex; gap: 8px; flex-wrap: wrap; }
+        .lp-gift-add > :global(.adm-input:first-child) { flex: 1; min-width: 150px; }
+        .lp-gifts { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+        .lp-gift { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--adm-border); border-radius: 10px; }
+        .lp-gift.off { opacity: 0.55; }
+        .lp-gift-name { flex: 1; font-weight: 600; min-width: 0; }
+        .lp-gift :global(.adm-input) { width: 76px; height: 34px; }
+        .lp-gift-on { display: flex; align-items: center; gap: 4px; font-size: 0.82rem; cursor: pointer; }
+        .lp-give { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 8px 10px; border-radius: 10px; background: var(--adm-primary-soft); }
+        .lp-give :global(select) { flex: 1; height: 36px; }
         .lp-check { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; font-size: 0.9rem; }
         .lp-check input { width: 17px; height: 17px; margin-top: 2px; accent-color: var(--adm-primary); }
         .lp-example { margin-top: 4px; padding: 10px 12px; border-radius: 10px; background: var(--adm-primary-soft); font-size: 0.86rem; line-height: 1.5; }

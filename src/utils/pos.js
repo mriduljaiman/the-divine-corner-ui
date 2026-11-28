@@ -115,8 +115,9 @@ export function whatsappText(bill, siteUrl) {
     `*Total: ${inr(bill.total)}*`,
     `Paid: ${inr(bill.amountPaid)}`,
     Number(bill.amountDue) > 0 ? `*Due: ${inr(bill.amountDue)}*` : null,
-    bill.loyaltyPointsEarned > 0 ? `🎁 +${bill.loyaltyPointsEarned} TDC loyalty points earned` : null,
-    bill.loyaltyBalanceAfter != null && (bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0)
+    bill.loyaltyGiftPoints > 0 ? `🎁 Free gift: ${bill.loyaltyGifts} (${bill.loyaltyGiftPoints} points)` : null,
+    bill.loyaltyPointsEarned > 0 ? `⭐ +${bill.loyaltyPointsEarned} TDC loyalty points earned` : null,
+    bill.loyaltyBalanceAfter != null && (bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0 || bill.loyaltyGiftPoints > 0)
       ? `Points balance: ${bill.loyaltyBalanceAfter}` : null,
     '',
     'Thank you for shopping with us! 🙏',
