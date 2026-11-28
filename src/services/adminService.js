@@ -19,6 +19,7 @@ export const adminService = {
   bills: (params) => api.get(`/admin/pos/bills${qs(params)}`),
   bill: (id) => api.get(`/admin/pos/bills/${id}`),
   updateBill: (id, data) => api.put(`/admin/pos/bills/${id}`, data),
+  markLoyaltyMessage: (id) => api.post(`/admin/pos/bills/${id}/loyalty-message`),
   recordPayment: (id, data) => api.post(`/admin/pos/bills/${id}/payments`, data),
   voidBill: (id, reason) => api.post(`/admin/pos/bills/${id}/void`, { reason }),
   dues: () => api.get('/admin/pos/dues'),
@@ -51,6 +52,7 @@ export const adminService = {
   // customers
   users: (page = 0, size = 50) => api.get(`/admin/users?page=${page}&size=${size}`),
   toggleUser: (id) => api.put(`/admin/users/${id}/toggle-status`),
+  setUserPhone: (id, phone) => api.put(`/admin/users/${id}/phone`, { phone }),
 
   // products
   lookup: (code) => api.get(`/products/lookup/${encodeURIComponent(code)}`),

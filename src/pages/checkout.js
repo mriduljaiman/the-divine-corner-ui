@@ -8,7 +8,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { orderService } from '../services/orderService';
 import { cloudinaryPad } from '../utils/cloudinary';
-import { inr, normalizePhone } from '../utils/format';
+import { inr, normalizePhone, phoneInput, PHONE_INPUT_PROPS } from '../utils/format';
 import { showToast } from '../utils/toast';
 
 const FIELDS = [
@@ -48,7 +48,7 @@ export default function CheckoutPage() {
         shippingState: user.state || prev.shippingState,
         shippingZipCode: user.zipCode || prev.shippingZipCode,
         shippingCountry: user.country || prev.shippingCountry,
-        customerPhone: user.phone || prev.customerPhone,
+        customerPhone: phoneInput(user.phone) || prev.customerPhone,
         customerEmail: user.email || prev.customerEmail,
       }));
     }
@@ -71,7 +71,8 @@ export default function CheckoutPage() {
   }
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    const { name } = e.target;
+    const value = name === 'phone' || name === 'customerPhone' ? phoneInput(e.target.value) : e.target.value;
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
@@ -140,8 +141,8 @@ export default function CheckoutPage() {
               <div className="co-grid">
                 <label className="co-field">
                   <span>Mobile number *</span>
-                  <input type="tel" name="customerPhone" value={formData.customerPhone} onChange={handleChange} required
-                    inputMode="numeric" autoComplete="tel" className={err('customerPhone') ? 'bad' : ''} />
+                  <input {...PHONE_INPUT_PROPS} name="customerPhone" value={formData.customerPhone} onChange={handleChange} required
+                    className={err('customerPhone') ? 'bad' : ''} />
                   {err('customerPhone') && <small>{errors.customerPhone}</small>}
                 </label>
                 <label className="co-field">

@@ -11,11 +11,11 @@ import BillShare from '../../components/admin/BillShare';
 import Scanner from '../../components/admin/Scanner';
 import { adminService } from '../../services/adminService';
 import { showToast } from '../../utils/toast';
-import { inr, normalizePhone, apiError, todayIso } from '../../utils/format';
+import { inr, normalizePhone, apiError, todayIso, phoneInput, PHONE_INPUT_PROPS } from '../../utils/format';
 import { invalidateDues } from '../../utils/dues';
 import { extractCode, addToLines, billTotals, loadDraft, saveDraft, clearDraft, beep } from '../../utils/pos';
 import { cloudinaryPad } from '../../utils/cloudinary';
-import { pointsFor, pointsValue, pointsCovering, fmtPoints } from '../../utils/loyalty';
+import { pointsFor, pointsValue, pointsCovering, fmtPoints, getLoyaltyRules, getActiveGifts } from '../../utils/loyalty';
 
 
 const METHODS = [['CASH', 'Cash'], ['UPI', 'UPI'], ['CARD', 'Card']];
@@ -217,8 +217,8 @@ export default function PosPage() {
 
   // ---------- loyalty points
   useEffect(() => {
-    adminService.loyaltySettings().then(({ data }) => setLoyaltyRules(data)).catch(() => {});
-    adminService.loyaltyGifts(true).then(({ data }) => setGiftList(data)).catch(() => {});
+    getLoyaltyRules().then(setLoyaltyRules).catch(() => {});
+    getActiveGifts().then(setGiftList).catch(() => {});
   }, []);
   useEffect(() => {
     setPoints(null);
@@ -245,7 +245,10 @@ export default function PosPage() {
   const chosenGifts = (customer.gifts || []).map(id => giftList.find(g => g.id === id)).filter(Boolean);
   const giftPts = chosenGifts.reduce((t, g) => t + Number(g.pointsCost), 0);
   const canRedeem = loyaltyOn && balance > 0 && balance >= Number(loyaltyRules?.minRedeemPoints || 0);
-  const maxRedeem = canRedeem ? Math.max(0, Math.min(balance - giftPts, pointsCovering(priced, loyaltyRules))) : 0;
+  // money off with points only on bills of at least the admin's minimum (e.g. Rs 300); gifts are always allowed
+  const minBill = Number(loyaltyRules?.redeemMinBill || 0);
+  const billTooSmall = minBill > 0 && priced < minBill;
+  const maxRedeem = canRedeem && !billTooSmall ? Math.max(0, Math.min(balance - giftPts, pointsCovering(priced, loyaltyRules))) : 0;
   const redeemPts = canRedeem && customer.usePoints
     ? Math.min(maxRedeem, Math.max(0, Math.floor(customer.redeemPoints === '' ? maxRedeem : Number(customer.redeemPoints) || 0)))
     : 0;
@@ -517,9 +520,8 @@ export default function PosPage() {
             <label className="adm-label" htmlFor="pos-phone">Mobile number <span className="req">*</span></label>
             <div className="adm-input-group">
               <FiPhone />
-              <input id="pos-phone" className={`adm-input ${touched && errors.phone ? 'invalid' : ''}`} type="tel" inputMode="numeric"
-                placeholder="10-digit mobile" maxLength={14} value={customer.phone}
-                onChange={e => setCustomer(c => ({ ...c, phone: e.target.value }))} />
+              <input id="pos-phone" className={`adm-input ${touched && errors.phone ? 'invalid' : ''}`} {...PHONE_INPUT_PROPS} value={customer.phone}
+                onChange={e => setCustomer(c => ({ ...c, phone: phoneInput(e.target.value) }))} />
             </div>
             {touched && errors.phone && <span className="adm-error-text">{errors.phone}</span>}
             {prevDue && prevDue.due > 0 && (
@@ -566,12 +568,15 @@ export default function PosPage() {
           )}
           {canRedeem && lines.length > 0 && (
             <div className="pos-points">
-              <label className="pos-switch">
-                <input type="checkbox" checked={customer.usePoints}
+              {billTooSmall && (
+                <div className="adm-card-sub" style={{ marginBottom: 6 }}>Points bill me se minus sirf {inr(minBill)} ya usse upar ke bill pe honge.</div>
+              )}
+              <label className="pos-switch" style={billTooSmall ? { opacity: 0.5, pointerEvents: 'none' } : undefined}>
+                <input type="checkbox" checked={customer.usePoints && !billTooSmall}
                   onChange={e => setCustomer(c => ({ ...c, usePoints: e.target.checked, redeemPoints: '' }))} />
                 <span><FiGift style={{ verticalAlign: -2 }} /> Use {loyaltyRules.programName} ({fmtPoints(balance)} available)</span>
               </label>
-              {customer.usePoints && (
+              {customer.usePoints && !billTooSmall && (
                 <div className="pos-points-row">
                   <input className="adm-input" type="number" inputMode="numeric" min="0" max={maxRedeem} step="1"
                     value={customer.redeemPoints === '' ? maxRedeem : customer.redeemPoints}
@@ -695,7 +700,7 @@ export default function PosPage() {
               <button className="adm-icon-btn" onClick={() => setDone(null)} aria-label="Close"><FiX /></button>
             </div>
             <div className="adm-modal-body">
-              <BillShare bill={done}>
+              <BillShare bill={done} onBillChange={setDone}>
                 <button type="button" className="adm-btn primary block" onClick={() => { setDone(null); inputRef.current?.focus(); }}>
                   New bill
                 </button>

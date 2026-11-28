@@ -41,7 +41,13 @@ export default function LoyaltyCard({ phoneKey }) {
         </div>
       </div>
 
-      <p className="tdc-how">Shop pe bill banwate waqt apna number batao: points bill me se minus karwa sakte ho, ya points se free gift le sakte ho.</p>
+      <p className="tdc-how">
+        Shop pe bill banwate waqt apna number batao.{' '}
+        {Number(data.redeemMinBill) > 0
+          ? <>Aapki next shopping <b>{rupees(data.redeemMinBill)}</b> se upar hone par ye points bill me se minus ho jayenge</>
+          : <>Next shopping pe ye points bill me se minus ho jayenge</>}
+        , ya points se free gift le sakte ho.
+      </p>
 
       {data.gifts.length > 0 && (
         <div className="tdc-gifts">

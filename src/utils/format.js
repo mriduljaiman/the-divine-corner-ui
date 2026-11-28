@@ -36,13 +36,22 @@ export function initials(name) {
   return (name || '?').trim().split(/\s+/).slice(0, 2).map(s => s[0]).join('').toUpperCase() || '?';
 }
 
-/** Indian 10-digit mobile, accepts +91 / 0 prefixes and spaces. Returns '' when invalid. */
+/** Shop rule: a mobile number is exactly 10 digits (no +91, no 0, no spaces). Returns '' when invalid. */
 export function normalizePhone(raw) {
-  let d = String(raw || '').replace(/\D/g, '');
-  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
-  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  const d = String(raw ?? '').trim();
   return /^[6-9]\d{9}$/.test(d) ? d : '';
 }
+
+/** Use in a phone input's onChange: keeps only digits and at most 10 of them. */
+export function phoneInput(value) {
+  return String(value ?? '').replace(/\D/g, '').slice(0, 10);
+}
+
+/** Props for every mobile number input so they all behave the same. */
+export const PHONE_INPUT_PROPS = {
+  type: 'tel', inputMode: 'numeric', maxLength: 10, pattern: '[6-9][0-9]{9}', autoComplete: 'tel',
+  placeholder: '10-digit mobile number', title: 'Exactly 10 digits',
+};
 
 export function apiError(err, fallback = 'Something went wrong') {
   return err?.response?.data?.message || fallback;

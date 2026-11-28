@@ -6,13 +6,40 @@ import { useRouter } from 'next/router';
 
 const AuthContext = createContext();
 
+// Last known profile, so pages (admin especially) render instantly instead of waiting for the
+// profile request on every load. The server still checks the token on every API call.
+const USER_KEY = 'dc_user';
+const readCachedUser = () => {
+  try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); } catch { return null; }
+};
+const writeCachedUser = (u) => {
+  try { u ? localStorage.setItem(USER_KEY, JSON.stringify(u)) : localStorage.removeItem(USER_KEY); } catch { /* private mode */ }
+};
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
+  const [user, setUserState] = useState(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
+  const setUser = (u) => {
+    setUserState(u);
+    writeCachedUser(u);
+  };
+
   useEffect(() => {
-    checkAuth();
+    const hasSession = tokenStore.getAccess() || tokenStore.getRefresh();
+    if (!hasSession) {
+      // guest: nothing to check, don't make visitors wait for a request
+      writeCachedUser(null);
+      setLoading(false);
+      return;
+    }
+    const cached = readCachedUser();
+    if (cached) {
+      setUserState(cached);
+      setLoading(false);
+    }
+    checkAuth();   // refresh in the background
   }, []);
 
   const checkAuth = async () => {
@@ -20,7 +47,9 @@ export const AuthProvider = ({ children }) => {
       const response = await authService.getProfile();
       setUser(response.data);
     } catch (error) {
-      setUser(null);
+      // a slow or dropped connection shouldn't log the shop out; only a real "not logged in" does
+      const status = error.response?.status;
+      if (status === 401 || status === 403 || !readCachedUser()) setUser(null);
     } finally {
       setLoading(false);
     }

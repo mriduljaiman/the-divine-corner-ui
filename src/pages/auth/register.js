@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { GoogleLogin } from '@react-oauth/google';
+import { phoneInput } from '../../utils/format';
 import { useAuth } from '../../context/AuthContext';
 import { getRedirectTarget } from '../../utils/redirect';
 import axios from '../../services/api';
@@ -24,7 +25,8 @@ export default function RegisterPage() {
   const [otpSuccess, setOtpSuccess] = useState('');
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    const { name } = e.target;
+    const value = name === 'phone' || name === 'customerPhone' ? phoneInput(e.target.value) : e.target.value;
     setFormData(prev => ({ ...prev, [name]: value }));
     if (e.target.name === 'email') {
       setOtpSent(false);
@@ -36,8 +38,11 @@ export default function RegisterPage() {
     setError('');
     setLoading(true);
     try {
-      await googleLogin(credentialResponse.credential);
-      router.push(getRedirectTarget(router.query));
+      const res = await googleLogin(credentialResponse.credential);
+      const u = res?.data?.user;
+      // Google gives no mobile number; customers must add one (needed for bills and loyalty points)
+      if (u && u.role !== 'ADMIN' && !u.phone) router.push('/profile?addPhone=1');
+      else router.push(getRedirectTarget(router.query));
     } catch (err) {
       setError(err.response?.data?.message || 'Google signup failed. Please try again.');
     } finally {
@@ -74,9 +79,14 @@ export default function RegisterPage() {
       setError('Please enter the 6-digit OTP');
       return;
     }
+    const digits = String(formData.phone || '');
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      setError('Please enter a valid 10-digit mobile number');
+      return;
+    }
     setLoading(true);
     try {
-      await register({ ...formData, otp });
+      await register({ ...formData, phone: digits, otp });
       router.push(getRedirectTarget(router.query));
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed');
@@ -184,14 +194,19 @@ export default function RegisterPage() {
           </div>
 
           <div className="form-group">
-            <label>Phone</label>
+            <label>Mobile number *</label>
             <input
               type="tel"
               name="phone"
+              inputMode="numeric"
+              maxLength={10}
+              pattern="[6-9][0-9]{9}"
               value={formData.phone}
               onChange={handleChange}
-              placeholder="Optional"
+              placeholder="10-digit mobile number"
+              required
             />
+            <small style={{ color: '#666' }}>Shop pe isi number se aapke TDC loyalty points judenge. Baad me badla nahi ja sakta.</small>
           </div>
 
           <button

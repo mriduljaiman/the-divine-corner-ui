@@ -108,7 +108,7 @@ export default function BillDetailPage() {
 
       <div className="adm-grid adm-grid-main">
         <div className="adm-card">
-          <BillShare bill={bill} />
+          <BillShare bill={bill} onBillChange={setBill} />
         </div>
         <div className="adm-no-print">
           <div className="adm-card">

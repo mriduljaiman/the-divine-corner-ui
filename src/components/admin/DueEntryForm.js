@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FiPlus, FiTrash2, FiX } from 'react-icons/fi';
 import { adminService } from '../../services/adminService';
-import { inr, todayIso, normalizePhone, apiError } from '../../utils/format';
+import { inr, todayIso, normalizePhone, apiError, phoneInput, PHONE_INPUT_PROPS } from '../../utils/format';
 
 const blankItem = () => ({ key: Math.random().toString(36).slice(2), name: '', productId: null, quantity: '1', unitPrice: '' });
 
@@ -81,8 +81,8 @@ export default function DueEntryForm({ initialPhone = '', initialName = '', onCl
           <div className="adm-grid adm-grid-3">
             <div className="adm-field">
               <label className="adm-label" htmlFor="de-phone">Mobile <span className="req">*</span></label>
-              <input id="de-phone" className={`adm-input ${touched && errors.phone ? 'invalid' : ''}`} type="tel" inputMode="numeric"
-                value={f.phone} onChange={e => set({ phone: e.target.value })} placeholder="10-digit mobile" />
+              <input id="de-phone" className={`adm-input ${touched && errors.phone ? 'invalid' : ''}`} {...PHONE_INPUT_PROPS}
+                value={f.phone} onChange={e => set({ phone: phoneInput(e.target.value) })} />
             </div>
             <div className="adm-field">
               <label className="adm-label" htmlFor="de-name">Name</label>

@@ -40,8 +40,11 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      await googleLogin(credentialResponse.credential);
-      router.push(getRedirectTarget(router.query));
+      const res = await googleLogin(credentialResponse.credential);
+      const u = res?.data?.user;
+      // Google gives no mobile number; customers must add one (needed for bills and loyalty points)
+      if (u && u.role !== 'ADMIN' && !u.phone) router.push('/profile?addPhone=1');
+      else router.push(getRedirectTarget(router.query));
     } catch (err) {
       setError(err.response?.data?.message || 'Google login failed. Please try again.');
     } finally {

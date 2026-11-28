@@ -25,6 +25,21 @@ export default function CustomersPage() {
     return list.filter(u => `${u.firstName} ${u.lastName} ${u.email} ${u.phone || ''} ${u.city || ''}`.toLowerCase().includes(t));
   }, [users, q]);
 
+  // customers can't change their own number (it links their loyalty points), so the shop does it here
+  const changePhone = async (u) => {
+    const raw = prompt(`New mobile number for ${u.firstName || u.email}:`, u.phone || '');
+    if (raw == null) return;
+    const p = normalizePhone(raw);
+    if (!p) { showToast.error('Enter a valid 10-digit mobile number'); return; }
+    try {
+      const { data } = await adminService.setUserPhone(u.id, p);
+      setUsers(prev => prev.map(x => (x.id === u.id ? data : x)));
+      showToast.success('Mobile number updated');
+    } catch (err) {
+      showToast.error(apiError(err));
+    }
+  };
+
   const toggle = async (u) => {
     if (!confirm(`${u.active ? 'Block' : 'Unblock'} ${u.firstName}?`)) return;
     try {
@@ -87,6 +102,7 @@ export default function CustomersPage() {
                           <FaWhatsapp />
                         </a>
                       )}{' '}
+                      <button className="adm-btn sm" onClick={() => changePhone(u)}>{u.phone ? 'Change no.' : 'Add no.'}</button>{' '}
                       <button className={`adm-btn sm ${u.active ? 'danger' : ''}`} onClick={() => toggle(u)}>{u.active ? 'Block' : 'Unblock'}</button>
                     </td>
                   </tr>

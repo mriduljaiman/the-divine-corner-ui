@@ -1,5 +1,6 @@
 // Counter-billing helpers shared by the POS page, the /p/[code] page and bill pages.
 import { inr, fmtDate } from './format';
+import { redeemLine } from './loyalty';
 
 const DRAFT_KEY = 'dc_pos_draft_v1';
 
@@ -101,7 +102,7 @@ export function beep(ok = true) {
 
 // ------------------------------------------------------------------ sharing
 
-export function whatsappText(bill, siteUrl) {
+export function whatsappText(bill, siteUrl, rules) {
   const lines = [
     '*The Divine Corner* 🙏',
     `Bill: ${bill.billNumber}`,
@@ -119,6 +120,7 @@ export function whatsappText(bill, siteUrl) {
     bill.loyaltyPointsEarned > 0 ? `⭐ +${bill.loyaltyPointsEarned} TDC loyalty points earned` : null,
     bill.loyaltyBalanceAfter != null && (bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0 || bill.loyaltyGiftPoints > 0)
       ? `Points balance: ${bill.loyaltyBalanceAfter}` : null,
+    rules?.enabled ? redeemLine(rules) : null,
     '',
     'Thank you for shopping with us! 🙏',
     siteUrl ? `Shop online: ${siteUrl}` : null,

@@ -5,8 +5,8 @@ import { FiGift, FiSearch, FiSave, FiX, FiPlus, FiMinus, FiTrash2 } from 'react-
 import { adminLayout } from '../../components/admin/AdminLayout';
 import { adminService } from '../../services/adminService';
 import { showToast } from '../../utils/toast';
-import { inr, fmtDate, normalizePhone, apiError } from '../../utils/format';
-import { pointsFor, pointsValue, fmtPoints, TX_LABEL } from '../../utils/loyalty';
+import { inr, fmtDate, normalizePhone, apiError, phoneInput, PHONE_INPUT_PROPS } from '../../utils/format';
+import { pointsFor, pointsValue, fmtPoints, TX_LABEL, forgetLoyaltyCache, redeemLine } from '../../utils/loyalty';
 
 const toForm = (s) => ({
   enabled: !!s.enabled,
@@ -14,6 +14,7 @@ const toForm = (s) => ({
   earnPercent: String(Number(s.earnPercent)),
   pointsPerRupee: String(Number(s.pointsPerRupee)),
   minRedeemPoints: String(s.minRedeemPoints || 0),
+  redeemMinBill: String(Number(s.redeemMinBill || 0)),
   earnOnPos: s.earnOnPos !== false,
   earnOnOnline: !!s.earnOnOnline,
   earnOnManual: !!s.earnOnManual,
@@ -54,6 +55,7 @@ export default function LoyaltyPage() {
     try {
       await adminService.addLoyaltyGift({ name, pointsCost: cost, active: true });
       setNewGift({ name: '', pointsCost: '' });
+      forgetLoyaltyCache();
       showToast.success(`${name} added`);
       loadGifts();
     } catch (err) {
@@ -66,6 +68,7 @@ export default function LoyaltyPage() {
   const updateGift = async (g, patch) => {
     try {
       await adminService.updateLoyaltyGift(g.id, { name: g.name, pointsCost: g.pointsCost, active: g.active, ...patch });
+      forgetLoyaltyCache();
       loadGifts();
     } catch (err) {
       showToast.error(apiError(err));
@@ -76,6 +79,7 @@ export default function LoyaltyPage() {
     if (!confirm(`Remove ${g.name} from the gift list?`)) return;
     try {
       await adminService.deleteLoyaltyGift(g.id);
+      forgetLoyaltyCache();
       loadGifts();
     } catch (err) {
       showToast.error(apiError(err));
@@ -138,7 +142,9 @@ export default function LoyaltyPage() {
         earnOnPos: form.earnOnPos,
         earnOnOnline: form.earnOnOnline,
         earnOnManual: form.earnOnManual,
+        redeemMinBill: Math.max(0, Number(form.redeemMinBill) || 0),
       });
+      forgetLoyaltyCache();
       setSettings(data);
       setForm(toForm(data));
       showToast.success('Loyalty settings saved');
@@ -269,6 +275,12 @@ export default function LoyaltyPage() {
                 <input id="lp-ppr" className="adm-input" type="number" inputMode="decimal" min="0.01" step="0.01"
                   value={form.pointsPerRupee} onChange={e => setForm(f => ({ ...f, pointsPerRupee: e.target.value }))} />
                 <span className="adm-hint">Same rate for earning and using: 1 point = {inr(pointsValue(1, preview) || 0, { decimals: true })}</span>
+              </div>
+              <div className="adm-field">
+                <label className="adm-label" htmlFor="lp-minbill">Points kitne rupaye ke bill se upar minus honge (₹)</label>
+                <input id="lp-minbill" className="adm-input" type="number" inputMode="decimal" min="0" step="1"
+                  value={form.redeemMinBill} onChange={e => setForm(f => ({ ...f, redeemMinBill: e.target.value }))} />
+                <span className="adm-hint">Har customer message me likha jayega: &quot;{redeemLine({ redeemMinBill: Number(form.redeemMinBill) || 0 })}&quot; · 0 = kisi bhi bill pe</span>
               </div>
               <div className="adm-field">
                 <label className="adm-label" htmlFor="lp-min">Minimum points before they can be used</label>
@@ -409,8 +421,8 @@ export default function LoyaltyPage() {
               </div>
               <div className="adm-field">
                 <label className="adm-label">Mobile number <span className="req">*</span></label>
-                <input className="adm-input" type="tel" inputMode="numeric" maxLength={14} value={adjust.phone}
-                  onChange={e => setAdjust(a => ({ ...a, phone: e.target.value }))} />
+                <input className="adm-input" {...PHONE_INPUT_PROPS} value={adjust.phone}
+                  onChange={e => setAdjust(a => ({ ...a, phone: phoneInput(e.target.value) }))} />
               </div>
               <div className="adm-field">
                 <label className="adm-label">Name</label>

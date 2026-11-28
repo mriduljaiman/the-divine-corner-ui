@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/authService';
 import LoyaltyCard from '../components/LoyaltyCard';
+import { phoneInput } from '../utils/format';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -21,6 +22,7 @@ export default function ProfilePage() {
   });
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const phoneLocked = !!user?.phone;
 
   useEffect(() => {
     if (authLoading) return;
@@ -44,17 +46,24 @@ export default function ProfilePage() {
   }, [user, isAuthenticated, authLoading]);
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    const { name } = e.target;
+    const value = name === 'phone' || name === 'customerPhone' ? phoneInput(e.target.value) : e.target.value;
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const digits = String(formData.phone || '');
+    if (!phoneLocked && !/^[6-9]\d{9}$/.test(digits)) {
+      setMessage('Please enter a valid 10-digit mobile number');
+      return;
+    }
+    if (!phoneLocked && !confirm(`Mobile number ${digits} save karein? Ye baad me khud badal nahi sakte.`)) return;
     setLoading(true);
     setMessage('');
 
     try {
-      await authService.updateProfile(formData);
+      await authService.updateProfile({ ...formData, phone: phoneLocked ? user.phone : digits });
       await checkAuth();
       setMessage('Profile updated successfully!');
     } catch (error) {
@@ -69,7 +78,12 @@ export default function ProfilePage() {
       <div className="container">
         <h1>My Profile</h1>
 
-        {user && <LoyaltyCard phoneKey={user.phone || ''} />}
+        {user && !user.phone && (
+          <div className="message error">
+            Apna mobile number add karein — bills aur TDC loyalty points isi number se judte hain.
+          </div>
+        )}
+        {user && user.phone && <LoyaltyCard phoneKey={user.phone} />}
 
         {message && (
           <div className={`message ${message.includes('success') ? 'success' : 'error'}`}>
@@ -112,14 +126,26 @@ export default function ProfilePage() {
             />
           </div>
 
-          <div className="form-group">
-            <label>Phone</label>
+          <div className="form-group" id="phone">
+            <label>Mobile number *</label>
             <input
               type="tel"
               name="phone"
+              inputMode="numeric"
+              maxLength={10}
+              pattern="[6-9][0-9]{9}"
               value={formData.phone}
               onChange={handleChange}
+              readOnly={phoneLocked}
+              className={phoneLocked ? 'disabled' : ''}
+              placeholder="10-digit mobile number"
+              required
             />
+            <small style={{ color: '#666' }}>
+              {phoneLocked
+                ? 'Number change karna ho to shop se contact karein.'
+                : 'Shop pe isi number se aapke TDC loyalty points judenge. Save ke baad badla nahi ja sakta.'}
+            </small>
           </div>
 
           <div className="form-group">
