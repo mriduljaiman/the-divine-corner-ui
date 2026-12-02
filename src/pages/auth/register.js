@@ -199,7 +199,6 @@ export default function RegisterPage() {
               type="tel"
               name="phone"
               inputMode="numeric"
-              maxLength={10}
               pattern="[6-9][0-9]{9}"
               value={formData.phone}
               onChange={handleChange}

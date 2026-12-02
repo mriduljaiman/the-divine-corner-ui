@@ -42,14 +42,34 @@ export function normalizePhone(raw) {
   return /^[6-9]\d{9}$/.test(d) ? d : '';
 }
 
-/** Use in a phone input's onChange: keeps only digits and at most 10 of them. */
+/**
+ * Use in a phone input's onChange: keeps only digits and at most 10 of them.
+ * Pasted numbers like "+91 89765 87654", "091-8976587654" or "08976587654" become "8976587654".
+ */
 export function phoneInput(value) {
-  return String(value ?? '').replace(/\D/g, '').slice(0, 10);
+  let d = String(value ?? '').replace(/\D/g, '');
+  if (d.length >= 12 && d.startsWith('91')) d = d.slice(2);
+  else if (d.length >= 13 && d.startsWith('091')) d = d.slice(3);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d.slice(0, 10);
+}
+
+/** Phone's contact list picker (Android Chrome over HTTPS). Not available on iPhone or desktop. */
+export const canPickContact = () =>
+  typeof navigator !== 'undefined' && 'contacts' in navigator && typeof navigator.contacts?.select === 'function';
+
+/** Opens the phone's contacts and returns { name, phone } (phone cleaned to 10 digits), or null if cancelled. */
+export async function pickContact() {
+  const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+  if (!c) return null;
+  const tels = (c.tel || []).map(phoneInput);
+  return { name: (c.name || [])[0]?.trim() || '', phone: tels.find(t => /^[6-9]\d{9}$/.test(t)) || tels[0] || '' };
 }
 
 /** Props for every mobile number input so they all behave the same. */
 export const PHONE_INPUT_PROPS = {
-  type: 'tel', inputMode: 'numeric', maxLength: 10, pattern: '[6-9][0-9]{9}', autoComplete: 'tel',
+  // no maxLength: it would cut a pasted "+91 89765 87654" before phoneInput() can clean it
+  type: 'tel', inputMode: 'numeric', pattern: '[6-9][0-9]{9}', autoComplete: 'tel',
   placeholder: '10-digit mobile number', title: 'Exactly 10 digits',
 };
 

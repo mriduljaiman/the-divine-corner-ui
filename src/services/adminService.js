@@ -28,6 +28,7 @@ export const adminService = {
   setDueDate: (billId, dueDate) => api.put(`/admin/pos/bills/${billId}/due-date`, { dueDate: dueDate || null }),
   ledger: (phone) => api.get(`/admin/pos/customers/${encodeURIComponent(phone)}/ledger`),
   markReminded: (phone) => api.post(`/admin/pos/customers/${encodeURIComponent(phone)}/reminded`),
+  customerName: (phone) => api.get(`/admin/pos/customers/${encodeURIComponent(phone)}/name`),
   customerBills: (phone) => api.get(`/admin/pos/customers/${encodeURIComponent(phone)}/bills`),
   collectFromCustomer: (phone, data) => api.post(`/admin/pos/customers/${encodeURIComponent(phone)}/payments`, data),
 

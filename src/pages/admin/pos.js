@@ -4,14 +4,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
   FiCamera, FiCameraOff, FiSearch, FiTrash2, FiMinus, FiPlus, FiEye, FiEyeOff, FiUser, FiPhone,
-  FiCheckCircle, FiX, FiShoppingCart, FiAlertTriangle, FiFileText, FiEdit3, FiGift,
+  FiCheckCircle, FiX, FiShoppingCart, FiAlertTriangle, FiFileText, FiEdit3, FiGift, FiBookOpen,
 } from 'react-icons/fi';
 import { adminLayout } from '../../components/admin/AdminLayout';
 import BillShare from '../../components/admin/BillShare';
 import Scanner from '../../components/admin/Scanner';
 import { adminService } from '../../services/adminService';
 import { showToast } from '../../utils/toast';
-import { inr, normalizePhone, apiError, todayIso, phoneInput, PHONE_INPUT_PROPS } from '../../utils/format';
+import { inr, normalizePhone, apiError, todayIso, phoneInput, PHONE_INPUT_PROPS, canPickContact, pickContact } from '../../utils/format';
 import { invalidateDues } from '../../utils/dues';
 import { extractCode, addToLines, billTotals, loadDraft, saveDraft, clearDraft, beep } from '../../utils/pos';
 import { cloudinaryPad } from '../../utils/cloudinary';
@@ -37,6 +37,8 @@ export default function PosPage() {
   const [showCost, setShowCost] = useState(new Set());
   const [flash, setFlash] = useState(null);
   const [prevDue, setPrevDue] = useState(null);
+  const autoNameRef = useRef('');                       // name we filled in from the number (safe to replace)
+  const [contactsOk, setContactsOk] = useState(false);  // phone supports picking from its contact list
   const [saving, setSaving] = useState(false);
   const [touched, setTouched] = useState(false);
   const [done, setDone] = useState(null);
@@ -208,12 +210,39 @@ export default function PosPage() {
     adminService.customerBills(phone).then(({ data }) => {
       if (!alive) return;
       const due = data.filter(b => !b.voided).reduce((s, b) => s + Number(b.amountDue || 0), 0);
-      const name = data.find(b => b.customerName)?.customerName;
       setPrevDue({ due, bills: data.length });
-      if (name) setCustomer(c => (c.name ? c : { ...c, name }));
+    }).catch(() => {});
+    // name is looked up on the server (bills, loyalty, registered customers, online orders), so it works on any device.
+    // A name we filled earlier is replaced when the number changes; a name typed by hand is never touched.
+    adminService.customerName(phone).then(({ data }) => {
+      if (!alive) return;
+      const name = data?.name || '';
+      setCustomer(c => {
+        const mine = !c.name.trim() || c.name === autoNameRef.current;
+        if (!mine) return c;
+        autoNameRef.current = name;
+        return { ...c, name };
+      });
     }).catch(() => {});
     return () => { alive = false; };
   }, [phone]);
+
+  useEffect(() => { setContactsOk(canPickContact()); }, []);
+  const fromContacts = async () => {
+    try {
+      const picked = await pickContact();
+      if (!picked) return;
+      if (!/^[6-9]\d{9}$/.test(picked.phone)) { showToast.error('That contact has no valid 10-digit mobile number'); return; }
+      setCustomer(c => {
+        const keepTyped = c.name.trim() && c.name !== autoNameRef.current;
+        const name = keepTyped ? c.name : picked.name;
+        autoNameRef.current = keepTyped ? autoNameRef.current : name;
+        return { ...c, phone: picked.phone, name };
+      });
+    } catch {
+      showToast.error('Could not open contacts');
+    }
+  };
 
   // ---------- loyalty points
   useEffect(() => {
@@ -522,6 +551,12 @@ export default function PosPage() {
               <FiPhone />
               <input id="pos-phone" className={`adm-input ${touched && errors.phone ? 'invalid' : ''}`} {...PHONE_INPUT_PROPS} value={customer.phone}
                 onChange={e => setCustomer(c => ({ ...c, phone: phoneInput(e.target.value) }))} />
+              {contactsOk && (
+                <button type="button" className="adm-btn" style={{ marginLeft: 8, flexShrink: 0 }} onClick={fromContacts}
+                  title="Pick from phone contacts" aria-label="Pick from phone contacts">
+                  <FiBookOpen />
+                </button>
+              )}
             </div>
             {touched && errors.phone && <span className="adm-error-text">{errors.phone}</span>}
             {prevDue && prevDue.due > 0 && (
