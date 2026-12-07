@@ -29,6 +29,8 @@ export const adminService = {
   ledger: (phone) => api.get(`/admin/pos/customers/${encodeURIComponent(phone)}/ledger`),
   markReminded: (phone) => api.post(`/admin/pos/customers/${encodeURIComponent(phone)}/reminded`),
   customerName: (phone) => api.get(`/admin/pos/customers/${encodeURIComponent(phone)}/name`),
+  billingCustomers: () => api.get('/admin/pos/customers'),
+  searchCustomers: (q, limit = 10) => api.get(`/admin/pos/customers/search${qs({ q, limit })}`),
   customerBills: (phone) => api.get(`/admin/pos/customers/${encodeURIComponent(phone)}/bills`),
   collectFromCustomer: (phone, data) => api.post(`/admin/pos/customers/${encodeURIComponent(phone)}/payments`, data),
 

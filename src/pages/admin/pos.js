@@ -38,6 +38,8 @@ export default function PosPage() {
   const [flash, setFlash] = useState(null);
   const [prevDue, setPrevDue] = useState(null);
   const autoNameRef = useRef('');                       // name we filled in from the number (safe to replace)
+  const [custQuery, setCustQuery] = useState(null);     // { field: 'name'|'phone', q } being typed → customer search
+  const [custHits, setCustHits] = useState([]);         // billing + registered customers matching it
   const [contactsOk, setContactsOk] = useState(false);  // phone supports picking from its contact list
   const [saving, setSaving] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -226,6 +228,39 @@ export default function PosPage() {
     }).catch(() => {});
     return () => { alive = false; };
   }, [phone]);
+
+  // ---------- customer search while typing a name (or part of a number): billing + registered customers, like '%q%'
+  useEffect(() => {
+    const q = (custQuery?.q || '').trim();
+    if (q.length < 2 || (custQuery.field === 'phone' && (q.length < 3 || q.length >= 10))) { setCustHits([]); return; }
+    let alive = true;
+    const t = setTimeout(() => {
+      adminService.searchCustomers(q, 8).then(({ data }) => { if (alive) setCustHits(data || []); }).catch(() => {});
+    }, 250);
+    return () => { alive = false; clearTimeout(t); };
+  }, [custQuery]);
+
+  const pickCustomer = (hit) => {
+    autoNameRef.current = '';   // a picked name counts as typed: the number lookup won't replace it
+    setCustomer(c => ({ ...c, phone: hit.phone, name: hit.name || c.name }));
+    setCustQuery(null);
+    setCustHits([]);
+  };
+
+  const custSuggestions = (field) => custQuery?.field === field && custHits.length > 0 && (
+    <div className="pos-results pos-cust-results" role="listbox">
+      {custHits.map(h => (
+        <button key={h.phone} type="button" className="pos-result" role="option" aria-selected="false"
+          onMouseDown={e => e.preventDefault()} onClick={() => pickCustomer(h)}>
+          <FiUser />
+          <span style={{ flex: 1, textAlign: 'left' }}><b>{h.name || '—'}</b> <span className="text-muted">· {h.phone}</span></span>
+          <span className={`adm-badge ${h.source === 'REGISTERED' ? 'info' : 'success'}`}>
+            {h.source === 'BOTH' ? 'Billing + Registered' : h.source === 'REGISTERED' ? 'Registered' : 'Billing'}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
 
   useEffect(() => { setContactsOk(canPickContact()); }, []);
   const fromContacts = async () => {
@@ -550,7 +585,8 @@ export default function PosPage() {
             <div className="adm-input-group">
               <FiPhone />
               <input id="pos-phone" className={`adm-input ${touched && errors.phone ? 'invalid' : ''}`} {...PHONE_INPUT_PROPS} value={customer.phone}
-                onChange={e => setCustomer(c => ({ ...c, phone: phoneInput(e.target.value) }))} />
+                onChange={e => { const v = phoneInput(e.target.value); setCustomer(c => ({ ...c, phone: v })); setCustQuery({ field: 'phone', q: v }); }}
+                onBlur={() => setCustQuery(null)} />
               {contactsOk && (
                 <button type="button" className="adm-btn" style={{ marginLeft: 8, flexShrink: 0 }} onClick={fromContacts}
                   title="Pick from phone contacts" aria-label="Pick from phone contacts">
@@ -558,6 +594,7 @@ export default function PosPage() {
                 </button>
               )}
             </div>
+            {custSuggestions('phone')}
             {touched && errors.phone && <span className="adm-error-text">{errors.phone}</span>}
             {prevDue && prevDue.due > 0 && (
               <span className="adm-badge danger" style={{ alignSelf: 'flex-start' }}>Previous due {inr(prevDue.due)}</span>
@@ -575,9 +612,12 @@ export default function PosPage() {
             <label className="adm-label" htmlFor="pos-name">Name</label>
             <div className="adm-input-group">
               <FiUser />
-              <input id="pos-name" className="adm-input" placeholder="Optional" value={customer.name}
-                onChange={e => setCustomer(c => ({ ...c, name: e.target.value }))} />
+              <input id="pos-name" className="adm-input" placeholder="Type name to search customers" value={customer.name} autoComplete="off"
+                onChange={e => { const v = e.target.value; setCustomer(c => ({ ...c, name: v })); setCustQuery({ field: 'name', q: v }); }}
+                onBlur={() => setCustQuery(null)}
+                onKeyDown={e => { if (e.key === 'Escape') setCustQuery(null); }} />
             </div>
+            {custSuggestions('name')}
           </div>
         </div>
 
@@ -759,6 +799,7 @@ export default function PosPage() {
         }
         .pos-result:hover { background: var(--adm-primary-soft); }
         .pos-result.muted { color: var(--adm-muted); cursor: default; }
+        .pos-cust-results { margin-top: 6px; max-height: 260px; }
         .pos-lines { display: flex; flex-direction: column; gap: 10px; }
         .pos-line {
           border: 1px solid var(--adm-border); border-radius: 12px; padding: 12px; background: #fff;
