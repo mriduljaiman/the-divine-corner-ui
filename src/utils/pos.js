@@ -143,6 +143,8 @@ export function whatsappText(bill, siteUrl, rules) {
       ? `The Divine Corner Points balance: ${bill.loyaltyBalanceAfter}` : null,
     rules?.enabled ? redeemLine(rules) : null,
     '',
+    siteUrl && bill.id ? `🧾 View / download your bill: ${siteUrl}/bill/${bill.id}` : null,
+    '',
     'Thank you for shopping with us! 🙏',
     siteUrl ? `Shop online: ${siteUrl}` : null,
   ];
