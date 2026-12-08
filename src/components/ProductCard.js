@@ -6,7 +6,8 @@ import { showToast } from '../utils/toast';
 import { FiHeart, FiLoader } from 'react-icons/fi';
 import { cloudinaryPad } from '../utils/cloudinary';
 import { productPath } from '../utils/urls';
-import PosterScene from './poster/PosterScene';
+import PosterScene, { sceneArt } from './poster/PosterScene';
+import { canBuy } from '../utils/stock';
 
 /** Lowest price and its MRP: a product with size prices shows "From ₹X". */
 export function priceInfo(product) {
@@ -31,7 +32,7 @@ const ProductCard = ({ product }) => {
   const handleAddToCart = async (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (product.stockQuantity === 0) {
+    if (!canBuy(product)) {
       showToast.error('This product is out of stock');
       return;
     }
@@ -68,7 +69,7 @@ const ProductCard = ({ product }) => {
         {/* Image */}
         <div className="meesho-img-wrap">
           {product.display ? (
-            <PosterScene look={product.display} images={product.images || []} alt={product.name} ratio={0.75} />
+            <PosterScene {...(({ look, art }) => ({ look, images: art }))(sceneArt(product))} alt={product.name} ratio={0.75} />
           ) : imageUrl && !imageError ? (
             <img
               src={imageUrl}
@@ -96,7 +97,7 @@ const ProductCard = ({ product }) => {
           </button>
 
           {/* Out of stock overlay */}
-          {product.stockQuantity === 0 && (
+          {!canBuy(product) && (
             <div className="meesho-oos">Out of Stock</div>
           )}
 
@@ -125,7 +126,7 @@ const ProductCard = ({ product }) => {
       <button
         className="meesho-add-btn"
         onClick={handleAddToCart}
-        disabled={adding || product.stockQuantity === 0}
+        disabled={adding || !canBuy(product)}
       >
         {adding && <FiLoader size={12} className="spin" />}
         {adding ? 'Adding...' : 'Add to cart'}

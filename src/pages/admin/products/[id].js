@@ -34,9 +34,11 @@ export default function EditProduct() {
     sizePrices: [],
     displayTemplate: '',
     displayFrames: '',
+    frameImages: [],
     featured: false,
     images: []
   });
+  const [madeToOrder, setMadeToOrder] = useState(null); // { maxPerOrder } when the category prints on demand
 
   useEffect(() => {
     if (!authLoading && !isAdmin()) {
@@ -68,6 +70,7 @@ export default function EditProduct() {
         sizePrices: (p.sizePrices || []).map(sp => ({ size: sp.size, price: sp.price ?? '', mrp: sp.mrp ?? '' })),
         displayTemplate: p.displayTemplate || '',
         displayFrames: p.displayFrames || '',
+        frameImages: p.frameImages || [],
         featured: p.featured || false,
         images: p.images || []
       });
@@ -147,7 +150,9 @@ export default function EditProduct() {
         purchasingPrice: formData.purchasingPrice !== '' ? parseFloat(formData.purchasingPrice) : null,
         price: parseFloat(formData.price),
         discountPrice: formData.discountPrice !== '' ? parseFloat(formData.discountPrice) : null,
-        stockQuantity: parseInt(formData.stockQuantity),
+        // made to order: stock is not counted, leave the stored number alone
+        stockQuantity: madeToOrder ? undefined : parseInt(formData.stockQuantity, 10),
+        frameImages: (formData.frameImages || []).filter(Boolean),
         sizePrices: sizePricesForApi(formData.sizePrices),
         displayTemplate: formData.displayTemplate || '',
         // 0 tells the server "use the template default"
@@ -265,10 +270,19 @@ export default function EditProduct() {
                 <label>Discount Price (₹)</label>
                 <input type="number" name="discountPrice" value={formData.discountPrice} onChange={handleChange} step="0.01" min="0" placeholder="0.00" />
               </div>
-              <div className="form-group">
-                <label>Stock Quantity *</label>
-                <input type="number" name="stockQuantity" value={formData.stockQuantity} onChange={handleChange} min="0" placeholder="0" required />
-              </div>
+              {madeToOrder ? (
+                <div className="form-group">
+                  <label>Stock</label>
+                  <p style={{ margin: 0, padding: '10px 12px', borderRadius: 8, background: '#f2fbf5', color: '#1f6b40', fontSize: '0.88rem' }}>
+                    Made to order — stock count nahi hota. Ek order me {madeToOrder.maxPerOrder} tak.
+                  </p>
+                </div>
+              ) : (
+                <div className="form-group">
+                  <label>Stock Quantity *</label>
+                  <input type="number" name="stockQuantity" value={formData.stockQuantity} onChange={handleChange} min="0" placeholder="0" required />
+                </div>
+              )}
             </div>
           </div>
 
@@ -326,6 +340,9 @@ export default function EditProduct() {
             value={formData.displayTemplate}
             frames={formData.displayFrames}
             onChange={({ template, frames }) => setFormData(prev => ({ ...prev, displayTemplate: template, displayFrames: frames }))}
+            frameImages={formData.frameImages}
+            onFrameImages={(frameImages) => setFormData(prev => ({ ...prev, frameImages }))}
+            onStock={setMadeToOrder}
           />
 
           {/* Additional Options */}

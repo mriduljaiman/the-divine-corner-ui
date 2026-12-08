@@ -16,6 +16,7 @@ import { invalidateDues } from '../../utils/dues';
 import { extractCode, addToLines, billTotals, loadDraft, saveDraft, clearDraft, beep } from '../../utils/pos';
 import { cloudinaryPad } from '../../utils/cloudinary';
 import { pointsFor, pointsValue, pointsCovering, fmtPoints, getLoyaltyRules, getActiveGifts } from '../../utils/loyalty';
+import { counterStock } from '../../utils/stock';
 
 
 const METHODS = [['CASH', 'Cash'], ['UPI', 'UPI'], ['CARD', 'Card']];
@@ -126,7 +127,7 @@ export default function PosPage() {
     const existing = linesRef.current.find(l => l.productId === product.id);
     // while editing, the qty already on the bill is still "ours" on top of the shelf stock
     const onBill = editOldRef.current[product.id] || 0;
-    const available = Number(product.stockQuantity) + onBill;
+    const available = counterStock(product) + onBill;
     if ((existing?.qty || 0) + 1 > available) {
       beep(false);
       showToast.error(`Only ${available} available for ${product.name}`);

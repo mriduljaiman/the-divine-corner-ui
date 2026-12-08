@@ -173,6 +173,8 @@ export function defaultDisplay(categoryName = 'Posters') {
       ],
     },
     // product page: "View on your wall" with the phone camera
+    // poster prints are made on demand: no stock count, a cap per order (server applies the same rule)
+    stock: { track: !/poster/i.test(categoryName || ''), maxPerOrder: 30 },
     liveView: {
       enabled: true,
       wallText: 'View on your wall',
@@ -211,7 +213,7 @@ export function withDefaults(config, categoryName) {
   const base = defaultDisplay(categoryName);
   if (!config || typeof config !== 'object') return base;
   const out = { ...base, ...config };
-  for (const k of ['theme', 'marquee', 'nav', 'banners', 'notice', 'offers', 'offerCards', 'popup', 'sizeChart', 'productNote', 'trust', 'productPage', 'newProduct', 'liveView']) {
+  for (const k of ['theme', 'marquee', 'nav', 'banners', 'notice', 'offers', 'offerCards', 'popup', 'sizeChart', 'productNote', 'trust', 'productPage', 'newProduct', 'liveView', 'stock']) {
     out[k] = { ...base[k], ...(config[k] || {}) };
   }
   if (!Array.isArray(out.sections)) out.sections = [];

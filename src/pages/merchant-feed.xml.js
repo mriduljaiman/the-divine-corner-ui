@@ -2,6 +2,7 @@ import { SHOP } from '../config/shop';
 import { SHIPPING } from '../config/policy';
 import { serverGet } from '../utils/serverApi';
 import { productPath } from '../utils/urls';
+import { canBuy } from '../utils/stock';
 
 // Google Merchant Center product feed (free listings). Add it in Merchant Center as a
 // scheduled fetch of https://thedivinecorner.in/merchant-feed.xml
@@ -20,7 +21,7 @@ function item(p) {
     ['g:link', `${SHOP.url}${productPath(p)}`],
     ['g:image_link', first],
     ...rest.slice(0, 10).map(u => ['g:additional_image_link', u]),
-    ['g:availability', p.stockQuantity > 0 ? 'in_stock' : 'out_of_stock'],
+    ['g:availability', canBuy(p) ? 'in_stock' : 'out_of_stock'],
     ['g:price', money(p.price)],
     onSale && ['g:sale_price', money(p.discountPrice)],
     ['g:brand', p.brand || SHOP.name],

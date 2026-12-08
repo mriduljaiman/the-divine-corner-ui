@@ -82,6 +82,18 @@ export function layoutPieces(look, ratio) {
   return { pieces, n };
 }
 
+/**
+ * Art for a product's wall template: frame 1 = first photo, frames 2..n = the admin's own frame photos
+ * (when set; they win over "same photo in every frame"). Else the template's own rule over the photos.
+ */
+export function sceneArt(product, images = product?.images || []) {
+  const look = product?.display || null;
+  const frames = Number(look?.frames) || 1;
+  const extra = (product?.frameImages || []).filter(Boolean).slice(0, Math.max(0, frames - 1));
+  if (!look || !extra.length || !images[0]) return { look, art: images };
+  return { look: { ...look, artMode: 'cycle' }, art: [images[0], ...extra] };
+}
+
 export default function PosterScene({ look, images = [], alt = '', ratio = 0.75, quality = 'card' }) {
   const layout = look?.layout || 'hang';
   const frameStyle = look?.frameStyle || (layout === 'stick' ? 'none' : 'black');

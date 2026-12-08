@@ -13,12 +13,13 @@ import { RETURN_POLICY, SHIPPING } from '../../config/policy';
 import { serverGet, publicProduct } from '../../utils/serverApi';
 import { productPath, productIdFromParam, categoryPath } from '../../utils/urls';
 import ProductCard, { priceInfo } from '../../components/ProductCard';
-import PosterScene from '../../components/poster/PosterScene';
+import PosterScene, { sceneArt } from '../../components/poster/PosterScene';
 import SizeChart from '../../components/poster/SizeChart';
 import PromoPopup from '../../components/poster/PromoPopup';
 import { themeVars, PosterNav, OfferCards, TrustCards, ProductNote } from '../../components/poster/PosterBlocks';
 import { usePosterDisplay, useCategories } from '../../components/poster/usePoster';
 import { withDefaults } from '../../utils/display';
+import { canBuy, maxQty } from '../../utils/stock';
 import {
   FiShoppingCart, FiArrowLeft, FiStar, FiPackage,
   FiTag, FiLoader, FiImage, FiCheck, FiMinus, FiPlus, FiCamera
@@ -110,7 +111,7 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
       router.push(`/auth/login?redirect=${encodeURIComponent(router.asPath)}`);
       return;
     }
-    if (product.stockQuantity === 0) {
+    if (!canBuy(product)) {
       showToast.error('This product is out of stock');
       return;
     }
@@ -164,13 +165,17 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
     return sp ? Number(sp.price) : null;
   };
   const images = product.images && product.images.length > 0 ? product.images : [];
-  const inStock = product.stockQuantity > 0;
+  const inStock = canBuy(product);
+  const qtyMax = maxQty(product);
+  // frame 2..n photos (multi-frame wall look): drawn in the frames and shown in the gallery
+  const scene = sceneArt(product, images);
+  const gallery = [...images, ...(product.frameImages || []).filter(u => u && !images.includes(u))];
 
   // gallery: wall template look first, then the photos, then the size chart (poster store)
   const chartOn = poster?.sizeChart?.enabled && (poster.sizeChart.image || (product.sizes || []).length > 0);
   const slides = [
     ...(product.display ? [{ type: 'scene' }] : []),
-    ...images.map((url, i) => ({ type: 'img', url, i })),
+    ...gallery.map((url, i) => ({ type: 'img', url, i })),
     ...(chartOn ? [{ type: 'chart' }] : []),
   ];
   const slide = slides[activeImage] || slides[0];
@@ -203,7 +208,7 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
           <div className="pd-gallery">
             <div className={`pd-main-image ${slide && slide.type !== 'img' ? 'flush' : ''}`}>
               {slide?.type === 'scene' ? (
-                <PosterScene look={product.display} images={images} alt={product.name} ratio={1} quality="large" />
+                <PosterScene look={scene.look} images={scene.art} alt={product.name} ratio={1} quality="large" />
               ) : slide?.type === 'chart' ? (
                 <SizeChart chart={poster.sizeChart} sizes={poster.sizeChart.image ? [] : product.sizes} ratio={1} />
               ) : slide && !imageError[slide.i] ? (
@@ -239,7 +244,7 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
                     aria-label={sl.type === 'scene' ? 'On the wall' : sl.type === 'chart' ? 'Size chart' : `Photo ${sl.i + 1}`}
                   >
                     {sl.type === 'scene' ? (
-                      <PosterScene look={product.display} images={images} alt="" ratio={1} quality="thumb" />
+                      <PosterScene look={scene.look} images={scene.art} alt="" ratio={1} quality="thumb" />
                     ) : sl.type === 'chart' ? (
                       <div className="pd-thumb-chart">📏<small>Size</small></div>
                     ) : !imageError[sl.i] ? (
@@ -279,13 +284,15 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
             {product.color && product.variants && product.variants.length > 0 && (
               <div className="pd-variants">
                 <p className="pd-variants-label">
-                  Colour: <strong>{product.color}</strong>
+                  {product.display ? 'Look' : 'Colour'}: <strong>{product.color}</strong>
                 </p>
                 <div className="pd-variant-cards">
                   {/* Current product card — always selected */}
                   <div className="pd-variant-card pd-variant-card-active">
                     <div className="pd-variant-card-img">
-                      <img src={cloudinaryPad(product.images?.[0], 200, 200)} alt={product.color} />
+                      {product.display
+                        ? <PosterScene look={scene.look} images={scene.art} alt={product.color} ratio={1} quality="thumb" />
+                        : <img src={cloudinaryPad(product.images?.[0], 200, 200)} alt={product.color} />}
                     </div>
                     <p className="pd-variant-price">
                       ₹{Number(product.discountPrice || product.price).toLocaleString('en-IN')}
@@ -305,7 +312,9 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
                       onClick={() => handleVariantSelect(String(v.id))}
                     >
                       <div className="pd-variant-card-img">
-                        <img src={cloudinaryPad(v.thumbnail, 200, 200)} alt={v.color || ''} />
+                        {v.display
+                          ? <PosterScene {...(({ look, art }) => ({ look, images: art }))(sceneArt({ display: v.display, frameImages: v.frameImages }, [v.thumbnail]))} alt={v.color || ''} ratio={1} quality="thumb" />
+                          : <img src={cloudinaryPad(v.thumbnail, 200, 200)} alt={v.color || ''} />}
                       </div>
                       <p className="pd-variant-price">
                         ₹{Number(v.discountPrice || v.price).toLocaleString('en-IN')}
@@ -387,13 +396,14 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
                   </button>
                   <span className="pd-qty-value">{quantity}</span>
                   <button
-                    onClick={() => setQuantity(q => Math.min(product.stockQuantity, q + 1))}
-                    disabled={quantity >= product.stockQuantity}
+                    onClick={() => setQuantity(q => Math.min(qtyMax, q + 1))}
+                    disabled={quantity >= qtyMax}
                     className="pd-qty-btn"
                   >
                     <FiPlus size={14} />
                   </button>
                 </div>
+                {product.madeToOrder && <small className="pd-qty-note">Printed fresh for your order · up to {qtyMax} per order</small>}
               </div>
             )}
 
@@ -461,8 +471,8 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
       <PromoPopup page="product" categoryId={product.category?.id} />
       {wallOpen && liveOn && (
         <LiveWallView
-          look={product.display}
-          images={images}
+          look={scene.look}
+          images={scene.art}
           name={product.name}
           sizes={product.sizes || []}
           size={selectedSize}
@@ -633,6 +643,7 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
         }
 
         .pd-quantity { margin-bottom: 1.5rem; }
+        .pd-qty-note { display: block; margin-top: 6px; font-size: 0.78rem; color: #6b7280; }
         .pd-quantity label {
           display: block; font-size: 0.875rem;
           font-weight: 500; color: var(--gray-700);

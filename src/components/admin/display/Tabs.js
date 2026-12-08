@@ -422,6 +422,7 @@ export function TemplatesTab({ cfg, setTop, sampleImages }) {
 // ------------------------------------------------------------ product page
 
 export function ProductTab({ cfg, patch }) {
+  const st = cfg.stock || { track: false, maxPerOrder: 30 };
   const sc = cfg.sizeChart;
   const pn = cfg.productNote;
   const tr = cfg.trust;
@@ -429,6 +430,10 @@ export function ProductTab({ cfg, patch }) {
   const lv = cfg.liveView || {};
   return (
     <>
+      <Section title="Stock" sub="Poster print order aane pe chhapte ho to stock count mat karo: product kabhi 'Out of stock' nahi hoga, aur customer ek order me tay quantity tak le sakta hai. Ye is category aur iski sab sub categories pe lagta hai.">
+        <Toggle label="Stock count karo" hint={st.track ? 'ON: har product ka stock ghatega, 0 pe Out of stock' : 'OFF: made to order — stock disable'} checked={!!st.track} onChange={v => patch('stock', { track: v })} />
+        {!st.track && <Num label="Ek order me ek product ki max quantity" hint="Har size alag line — e.g. 30" value={st.maxPerOrder} min={1} max={1000} onChange={v => patch('stock', { maxPerOrder: v === '' ? '' : Math.max(1, Math.min(1000, v)) })} />}
+      </Section>
       <Section title="View on your wall (camera)" sub="Product page pe button: customer apne phone ke camera se poster apni deewar (ya table template ho to apni table) pe dekh sakta hai. Camera ki photo kahin upload nahi hoti.">
         <Toggle label="Button dikhao" checked={lv.enabled !== false} onChange={v => patch('liveView', { enabled: v })} />
         <Text label="Button text (deewar wale templates)" value={lv.wallText} onChange={v => patch('liveView', { wallText: v })} maxLength={40} />

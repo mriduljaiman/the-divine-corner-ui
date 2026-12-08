@@ -135,9 +135,13 @@ export default function AdminProducts() {
                       </td>
                     )}
                     <td className="num">
-                      <span className={`adm-badge ${p.stockQuantity === 0 ? 'danger' : low ? 'pending' : 'success'}`}>
-                        {p.stockQuantity === 0 ? 'Out of stock' : `${p.stockQuantity} left`}
-                      </span>
+                      {p.madeToOrder ? (
+                        <span className="adm-badge success" title={`Stock not counted · up to ${p.maxOrderQty} per order`}>Made to order</span>
+                      ) : (
+                        <span className={`adm-badge ${p.stockQuantity === 0 ? 'danger' : low ? 'pending' : 'success'}`}>
+                          {p.stockQuantity === 0 ? 'Out of stock' : `${p.stockQuantity} left`}
+                        </span>
+                      )}
                     </td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }} onClick={e => e.stopPropagation()}>
                       <Link href={`/admin/products/${p.id}`} className="adm-icon-btn" aria-label="Edit" title="Edit"><FiEdit2 /></Link>{' '}

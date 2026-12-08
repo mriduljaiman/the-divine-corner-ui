@@ -14,6 +14,7 @@ import { inr } from '../../utils/format';
 import { cloudinaryPad } from '../../utils/cloudinary';
 import { showToast } from '../../utils/toast';
 import { productPath } from '../../utils/urls';
+import { counterStock } from '../../utils/stock';
 
 export default function ScanLanding() {
   const router = useRouter();
@@ -43,7 +44,7 @@ export default function ScanLanding() {
   }, [code, authLoading]);
 
   const addToBill = (goToPos) => {
-    if (inBill + 1 > product.stockQuantity) {
+    if (inBill + 1 > counterStock(product)) {
       showToast.error(`Only ${product.stockQuantity} in stock`);
       return;
     }
@@ -97,7 +98,7 @@ export default function ScanLanding() {
 
         <div className="scan-grid">
           <div><span>Selling price</span><b>{inr(listed)}</b>{product.discountPrice && <s>{inr(product.price)}</s>}</div>
-          <div><span>In stock</span><b className={product.stockQuantity <= (product.reorderPoint || 0) ? 'danger' : ''}>{product.stockQuantity}</b></div>
+          <div><span>In stock</span><b className={!product.madeToOrder && product.stockQuantity <= (product.reorderPoint || 0) ? 'danger' : ''}>{product.madeToOrder ? 'Made to order' : product.stockQuantity}</b></div>
           <div>
             <span>Buying price</span>
             <button type="button" className="eye" onClick={() => setShowCost(s => !s)} aria-label="Show buying price">
@@ -109,10 +110,10 @@ export default function ScanLanding() {
 
         {inBill > 0 && <p className="in-bill">{inBill} already in the current bill</p>}
 
-        <button type="button" className="scan-primary" onClick={() => addToBill(true)} disabled={product.stockQuantity <= inBill}>
+        <button type="button" className="scan-primary" onClick={() => addToBill(true)} disabled={counterStock(product) <= inBill}>
           <FiShoppingCart /> Add to bill &amp; open billing
         </button>
-        <button type="button" className="scan-secondary" onClick={() => addToBill(false)} disabled={product.stockQuantity <= inBill}>
+        <button type="button" className="scan-secondary" onClick={() => addToBill(false)} disabled={counterStock(product) <= inBill}>
           <FiMaximize /> Add &amp; scan next
         </button>
         <div className="scan-links">

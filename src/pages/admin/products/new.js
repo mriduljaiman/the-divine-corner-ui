@@ -30,11 +30,12 @@ export default function NewProduct() {
     variantGroupId: '',
     sizes: [],
     sizePrices: [],
-    displayTemplate: '',
-    displayFrames: '',
+    looks: [],          // wall templates picked: one product per template [{ template, frames, name }]
+    frameImages: [],    // own photos for frame 2..n
     featured: false,
     images: []
   });
+  const [madeToOrder, setMadeToOrder] = useState(null); // { maxPerOrder } when the category prints on demand
 
   useEffect(() => {
     if (!authLoading && !isAdmin()) {
@@ -115,26 +116,53 @@ export default function NewProduct() {
     setError('');
     setLoading(true);
 
+    const { looks, frameImages, ...rest } = formData;
+    const base = {
+      ...rest,
+      purchasingPrice: formData.purchasingPrice ? parseFloat(formData.purchasingPrice) : null,
+      price: parseFloat(formData.price),
+      discountPrice: formData.discountPrice ? parseFloat(formData.discountPrice) : null,
+      stockQuantity: madeToOrder ? 0 : parseInt(formData.stockQuantity, 10),
+      images: formData.images.length > 0 ? formData.images : [],
+      sizePrices: sizePricesForApi(formData.sizePrices),
+    };
+    // one product per wall look; several looks = variants of each other (same group), own SKU each
+    const list = looks.length ? looks : [{ template: '', frames: '' }];
+    const many = list.length > 1;
+    const group = many ? (formData.variantGroupId.trim() || `look-${Date.now().toString(36)}`) : formData.variantGroupId;
+    const created = [];
     try {
-      const productData = {
-        ...formData,
-        purchasingPrice: formData.purchasingPrice ? parseFloat(formData.purchasingPrice) : null,
-        price: parseFloat(formData.price),
-        discountPrice: formData.discountPrice ? parseFloat(formData.discountPrice) : null,
-        stockQuantity: parseInt(formData.stockQuantity),
-        images: formData.images.length > 0 ? formData.images : [],
-        sizePrices: sizePricesForApi(formData.sizePrices),
-        displayTemplate: formData.displayTemplate || '',
-        displayFrames: formData.displayFrames ? parseInt(formData.displayFrames, 10) : null,
-      };
-
-      await productService.createProduct(productData);
-      showToast.success('Product created successfully!');
+      for (let i = 0; i < list.length; i++) {
+        const look = list[i];
+        const frames = look.frames ? parseInt(look.frames, 10) : null;
+        const n = look.multi ? Math.max(1, Math.min(12, frames || look.tplFrames || 1)) : 1;
+        const sku = formData.sku.trim() ? (i === 0 ? formData.sku.trim() : `${formData.sku.trim()}-${i + 1}`) : '';
+        const data = {
+          ...base,
+          name: many ? `${formData.name.trim()} – ${look.name || look.template}` : formData.name.trim(),
+          color: many ? (look.name || look.template) : formData.color,
+          variantGroupId: group,
+          sku,
+          displayTemplate: look.template || '',
+          displayFrames: frames,
+          frameImages: frameImages.filter(Boolean).slice(0, n - 1),
+        };
+        try {
+          created.push((await productService.createProduct(data)).data);
+        } catch (err) {
+          // taken SKU (e.g. an old deleted product): let the server pick a free one
+          if (sku && /SKU/i.test(err.response?.data?.message || '')) {
+            created.push((await productService.createProduct({ ...data, sku: '' })).data);
+          } else throw err;
+        }
+      }
+      showToast.success(many ? `${created.length} products ban gaye: ${created.map(p => p.sku).join(', ')}` : 'Product created successfully!');
       router.push('/admin/products');
     } catch (error) {
       const message = error.response?.data?.message || 'Failed to create product';
-      setError(message);
-      showToast.error(message);
+      const done = created.length ? ` (${created.length} ban chuke: ${created.map(p => p.sku).join(', ')})` : '';
+      setError(message + done);
+      showToast.error(message + done);
     } finally {
       setLoading(false);
     }
@@ -314,18 +342,28 @@ export default function NewProduct() {
               </div>
             </div>
 
-            <div className="form-group">
-              <label>Stock Quantity *</label>
-              <input
-                type="number"
-                name="stockQuantity"
-                value={formData.stockQuantity}
-                onChange={handleChange}
-                min="0"
-                placeholder="0"
-                required
-              />
-            </div>
+            {madeToOrder ? (
+              <div className="form-group">
+                <label>Stock</label>
+                <p style={{ margin: 0, padding: '10px 12px', borderRadius: 8, background: '#f2fbf5', color: '#1f6b40', fontSize: '0.88rem' }}>
+                  Made to order — is category me stock count nahi hota. Customer ek order me {madeToOrder.maxPerOrder} tak le sakta hai
+                  (Customise Display → Stock me badlo).
+                </p>
+              </div>
+            ) : (
+              <div className="form-group">
+                <label>Stock Quantity *</label>
+                <input
+                  type="number"
+                  name="stockQuantity"
+                  value={formData.stockQuantity}
+                  onChange={handleChange}
+                  min="0"
+                  placeholder="0"
+                  required
+                />
+              </div>
+            )}
           </div>
 
           {/* Product Images */}
@@ -401,9 +439,12 @@ export default function NewProduct() {
           <TemplatePicker
             categoryId={formData.categoryId}
             images={formData.images}
-            value={formData.displayTemplate}
-            frames={formData.displayFrames}
-            onChange={({ template, frames }) => setFormData(prev => ({ ...prev, displayTemplate: template, displayFrames: frames }))}
+            multiple
+            selection={formData.looks}
+            onSelection={(looks) => setFormData(prev => ({ ...prev, looks }))}
+            frameImages={formData.frameImages}
+            onFrameImages={(frameImages) => setFormData(prev => ({ ...prev, frameImages }))}
+            onStock={setMadeToOrder}
             useDefault
             onDefaults={(np) => setFormData(prev => {
               if ((prev.sizes || []).length > 0) return prev; // the admin already picked sizes

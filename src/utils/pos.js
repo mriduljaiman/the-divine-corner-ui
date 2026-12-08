@@ -1,6 +1,7 @@
 // Counter-billing helpers shared by the POS page, the /p/[code] page and bill pages.
 import { inr, fmtDate } from './format';
 import { redeemLine } from './loyalty';
+import { counterStock } from './stock';
 
 const DRAFT_KEY = 'dc_pos_draft_v1';
 
@@ -26,7 +27,7 @@ export function productToLine(p) {
     image: p.images?.[0] || null,
     mrp: listed,
     cost: p.purchasingPrice != null ? Number(p.purchasingPrice) : null,
-    stock: Number(p.stockQuantity || 0),
+    stock: counterStock(p),
     unitPrice: listed,
     qty: 1,
   };
@@ -38,7 +39,7 @@ export function addToLines(lines, product) {
   if (idx === -1) return [productToLine(product), ...lines];
   const next = lines.slice();
   const line = next[idx];
-  next[idx] = { ...line, qty: line.qty + 1, stock: Number(product.stockQuantity ?? line.stock) };
+  next[idx] = { ...line, qty: line.qty + 1, stock: product.stockQuantity != null ? counterStock(product) : line.stock };
   // move the touched line to the top so the cashier sees it
   next.unshift(next.splice(idx, 1)[0]);
   return next;

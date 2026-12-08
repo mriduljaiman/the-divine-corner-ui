@@ -10,6 +10,7 @@ import { cloudinaryPad } from '../utils/cloudinary';
 import { inr } from '../utils/format';
 import { showToast } from '../utils/toast';
 import { productPath } from '../utils/urls';
+import { canBuy, maxQty } from '../utils/stock';
 
 const FREE_SHIPPING_AT = 500;
 
@@ -65,7 +66,7 @@ export default function CartPage() {
   const priceSavings = Math.max(0, mrpTotal - subtotal);
   const savings = priceSavings + offerDiscount;
   const toFree = Math.max(0, FREE_SHIPPING_AT - payable);
-  const unavailable = items.some(i => i.product.active === false || i.quantity > i.product.stockQuantity);
+  const unavailable = items.some(i => i.product.active === false || i.quantity > maxQty(i.product));
   const count = items.reduce((s, i) => s + i.quantity, 0);
 
   if (items.length === 0) {
@@ -117,8 +118,8 @@ export default function CartPage() {
                 const off = mrp > unit;
                 const free = Number(item.freeQuantity || 0);
                 const problem = p.active === false ? 'No longer available — please remove'
-                  : p.stockQuantity === 0 ? 'Out of stock — please remove'
-                    : item.quantity > p.stockQuantity ? `Only ${p.stockQuantity} left in stock` : '';
+                  : !canBuy(p) ? 'Out of stock — please remove'
+                    : item.quantity > maxQty(p) ? (p.madeToOrder ? `Up to ${maxQty(p)} per order` : `Only ${p.stockQuantity} left in stock`) : '';
                 return (
                   <div key={item.id} className={`cart-item ${busyId === item.id ? 'busy' : ''}`}>
                     <Link href={productPath(p)} className="ci-img">
@@ -139,7 +140,7 @@ export default function CartPage() {
                         <div className="stepper">
                           <button onClick={() => handleQuantityChange(item.id, item.quantity - 1)} disabled={busyId === item.id || item.quantity <= 1} aria-label="Decrease quantity"><FiMinus /></button>
                           <span>{item.quantity}</span>
-                          <button onClick={() => handleQuantityChange(item.id, item.quantity + 1)} disabled={busyId === item.id || item.quantity >= p.stockQuantity} aria-label="Increase quantity"><FiPlus /></button>
+                          <button onClick={() => handleQuantityChange(item.id, item.quantity + 1)} disabled={busyId === item.id || item.quantity >= maxQty(p)} aria-label="Increase quantity"><FiPlus /></button>
                         </div>
                         <button className="ci-remove" onClick={() => handleRemove(item.id)} disabled={busyId === item.id}>
                           <FiTrash2 /> Remove
