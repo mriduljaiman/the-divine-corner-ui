@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { FiPrinter, FiGift, FiCheck } from 'react-icons/fi';
+import { useEffect, useRef, useState } from 'react';
+import { FiPrinter, FiGift, FiCheck, FiFileText } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 import Receipt from './Receipt';
 import { whatsappText, whatsappUrl } from '../../utils/pos';
+import { billPdfFile, downloadFile } from '../../utils/billPdf';
 import { getLoyaltyRules, loyaltyMessageText } from '../../utils/loyalty';
 import { adminService } from '../../services/adminService';
 import { showToast } from '../../utils/toast';
@@ -16,6 +17,8 @@ import { apiError, fmtDate } from '../../utils/format';
 export default function BillShare({ bill, children, onBillChange }) {
   const [rules, setRules] = useState(null);
   const [sending, setSending] = useState(false);
+  const [making, setMaking] = useState(false);
+  const receiptRef = useRef(null);
   const site = typeof window !== 'undefined' ? window.location.origin : '';
   const host = site.replace(/^https?:\/\//, '');
 
@@ -24,6 +27,33 @@ export default function BillShare({ bill, children, onBillChange }) {
   const print = () => window.print();
   const share = () => {
     window.open(whatsappUrl(bill.customerPhone, whatsappText(bill, site, rules)), '_blank', 'noopener');
+  };
+
+  // Bill as a PDF: on phones the share sheet opens (pick WhatsApp → customer); elsewhere it downloads
+  // and the customer's WhatsApp chat opens so the file can be attached.
+  const sharePdf = async () => {
+    if (making) return;
+    const el = receiptRef.current?.querySelector('.dc-receipt');
+    if (!el) return;
+    setMaking(true);
+    try {
+      const file = await billPdfFile(el, bill);
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: `Bill ${bill.billNumber}`, text: `The Divine Corner — Bill ${bill.billNumber}` });
+        } catch (err) {
+          if (err?.name !== 'AbortError') throw err;
+        }
+      } else {
+        downloadFile(file);
+        window.open(whatsappUrl(bill.customerPhone, `Namaste 🙏 Your bill ${bill.billNumber} from The Divine Corner is attached.`), '_blank', 'noopener');
+        showToast.success('PDF downloaded — attach it in the WhatsApp chat');
+      }
+    } catch (err) {
+      showToast.error('Could not make the PDF');
+    } finally {
+      setMaking(false);
+    }
   };
 
   const sendPoints = async () => {
@@ -50,12 +80,15 @@ export default function BillShare({ bill, children, onBillChange }) {
 
   return (
     <>
-      <div className="adm-print-area">
+      <div className="adm-print-area" ref={receiptRef}>
         <Receipt bill={bill} site={host} />
       </div>
       <div className="adm-no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
         <button type="button" className="adm-btn" onClick={print} style={{ flex: 1 }}><FiPrinter /> Print bill</button>
         <button type="button" className="adm-btn whatsapp" onClick={share} style={{ flex: 1 }}><FaWhatsapp size={18} /> WhatsApp bill</button>
+        <button type="button" className="adm-btn whatsapp" onClick={sharePdf} disabled={making} style={{ flex: 1 }}>
+          <FiFileText /> {making ? 'Making PDF…' : 'WhatsApp PDF'}
+        </button>
         {pointsOn && (
           bill.loyaltyMsgSentAt ? (
             <button type="button" className="adm-btn" disabled style={{ flex: '1 1 100%' }} title={`Sent ${fmtDate(bill.loyaltyMsgSentAt, true)}`}>
