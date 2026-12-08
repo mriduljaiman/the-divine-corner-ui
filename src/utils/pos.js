@@ -122,14 +122,17 @@ export function beep(ok = true) {
 // ------------------------------------------------------------------ sharing
 
 export function whatsappText(bill, siteUrl, rules) {
+  // Short message: totals and points only; the items are on the bill link.
   const view = billView(bill);
+  const pointsLines = [
+    bill.loyaltyGiftPoints > 0 ? `🎁 Free gift: ${bill.loyaltyGifts} (${bill.loyaltyGiftPoints} The Divine Corner Points)` : null,
+    bill.loyaltyPointsEarned > 0 ? `⭐ +${bill.loyaltyPointsEarned} The Divine Corner Points earned` : null,
+  ].filter(Boolean);
   const lines = [
     '*The Divine Corner* 🙏',
     `Bill: ${bill.billNumber}`,
     `Date: ${fmtDate(bill.billDate, true)}`,
     bill.customerName ? `Customer: ${bill.customerName}` : null,
-    '',
-    ...view.items.map(i => `• ${i.productName} × ${i.quantity} @ ${inr(i.rate)} = ${inr(i.amount)}`),
     '',
     view.discount > 0 ? `Total: ${inr(view.gross)}` : null,
     view.discount > 0 ? `Discount: − ${inr(view.discount)}` : null,
@@ -137,16 +140,11 @@ export function whatsappText(bill, siteUrl, rules) {
     `*Total: ${inr(bill.total)}*`,
     `Paid: ${inr(bill.amountPaid)}`,
     Number(bill.amountDue) > 0 ? `*Due: ${inr(bill.amountDue)}*` : null,
-    bill.loyaltyGiftPoints > 0 ? `🎁 Free gift: ${bill.loyaltyGifts} (${bill.loyaltyGiftPoints} The Divine Corner Points)` : null,
-    bill.loyaltyPointsEarned > 0 ? `⭐ +${bill.loyaltyPointsEarned} The Divine Corner Points earned` : null,
-    bill.loyaltyBalanceAfter != null && (bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0 || bill.loyaltyGiftPoints > 0)
-      ? `The Divine Corner Points balance: ${bill.loyaltyBalanceAfter}` : null,
-    rules?.enabled ? redeemLine(rules) : null,
-    '',
-    siteUrl && bill.id ? `🧾 View / download your bill: ${siteUrl}/bill/${bill.id}` : null,
+    ...(pointsLines.length ? ['', ...pointsLines] : []),
+    ...(rules?.enabled ? ['', redeemLine(rules)] : []),
+    ...(siteUrl && bill.id ? ['', `🧾 View / download your bill: ${siteUrl}/bill/${bill.id}`] : []),
     '',
     'Thank you for shopping with us! 🙏',
-    siteUrl ? `Shop online: ${siteUrl}` : null,
   ];
   return lines.filter(l => l !== null).join('\n');
 }
