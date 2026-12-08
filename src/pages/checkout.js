@@ -183,6 +183,9 @@ export default function CheckoutPage() {
               ))}
             </div>
             <div className="row"><span>Subtotal</span><span>{inr(cart.totalAmount)}</span></div>
+            {Number(cart.discount) > 0 && (
+              <div className="row green"><span>Offer{cart.discountLabel ? ` (${cart.discountLabel})` : ''}</span><span>− {inr(cart.discount)}</span></div>
+            )}
             <div className="row"><span>Shipping</span><span className={shipping === 0 ? 'green' : ''}>{shipping === 0 ? 'FREE' : inr(shipping)}</span></div>
             <div className="row total"><span>Total (Cash on Delivery)</span><span>{inr(grand)}</span></div>
             <button type="submit" className="place" disabled={loading || orderPlaced || items.length === 0}>

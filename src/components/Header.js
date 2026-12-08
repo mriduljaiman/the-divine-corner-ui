@@ -178,7 +178,7 @@ const Header = () => {
         {categories.length > 0 && (
           <div className="drawer-categories">
             <p className="drawer-section-title">Shop by Category</p>
-            {categories.map(cat => (
+            {categories.filter(c => !c.parentId).map(cat => (
               <Link key={cat.id} href={categoryPath(cat)} className="drawer-nav-link">
                 <span>
                   {cat.icon && <span className="drawer-cat-icon">{cat.icon}</span>}

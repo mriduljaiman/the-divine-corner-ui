@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import css from 'styled-jsx/css';
-import { FiMinus, FiPlus, FiTrash2, FiShoppingBag, FiTruck, FiShield, FiArrowRight } from 'react-icons/fi';
+import { FiMinus, FiPlus, FiTrash2, FiShoppingBag, FiTruck, FiShield, FiArrowRight, FiGift } from 'react-icons/fi';
+import PromoPopup from '../components/poster/PromoPopup';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { cloudinaryPad } from '../utils/cloudinary';
@@ -54,11 +55,16 @@ export default function CartPage() {
 
   const items = cart.items || [];
   const subtotal = Number(cart.totalAmount || 0);
+  const offerDiscount = Number(cart.discount || 0);
+  const payable = subtotal - offerDiscount;
   const shipping = Number(cart.shippingCharges || 0);
   const grand = Number(cart.grandTotal ?? subtotal);
-  const mrpTotal = items.reduce((s, i) => s + Number(i.product.price) * i.quantity, 0);
-  const savings = Math.max(0, mrpTotal - subtotal);
-  const toFree = Math.max(0, FREE_SHIPPING_AT - subtotal);
+  const unitOf = (i) => Number(i.unitPrice ?? (i.product.discountPrice || i.product.price));
+  const mrpOf = (i) => Math.max(unitOf(i), Number(i.unitMrp ?? i.product.price));
+  const mrpTotal = items.reduce((s, i) => s + mrpOf(i) * i.quantity, 0);
+  const priceSavings = Math.max(0, mrpTotal - subtotal);
+  const savings = priceSavings + offerDiscount;
+  const toFree = Math.max(0, FREE_SHIPPING_AT - payable);
   const unavailable = items.some(i => i.product.active === false || i.quantity > i.product.stockQuantity);
   const count = items.reduce((s, i) => s + i.quantity, 0);
 
@@ -89,15 +95,27 @@ export default function CartPage() {
                 {toFree === 0
                   ? <b>Yay! You get FREE delivery</b>
                   : <span>Add <b>{inr(toFree)}</b> more for <b>FREE delivery</b></span>}
-                <div className="ship-track"><div style={{ width: `${Math.min(100, (subtotal / FREE_SHIPPING_AT) * 100)}%` }} /></div>
+                <div className="ship-track"><div style={{ width: `${Math.min(100, (payable / FREE_SHIPPING_AT) * 100)}%` }} /></div>
               </div>
             </div>
+
+            {(cart.discountLabel || cart.offerHint) && (
+              <div className="offer-banner">
+                <FiGift />
+                <div>
+                  {cart.discountLabel && <b>{cart.discountLabel} applied — you save {inr(offerDiscount)}</b>}
+                  {cart.offerHint && <span>{cart.offerHint}</span>}
+                </div>
+              </div>
+            )}
 
             <div className="cart-items">
               {items.map(item => {
                 const p = item.product;
-                const unit = Number(p.discountPrice || p.price);
-                const off = p.discountPrice && Number(p.discountPrice) < Number(p.price);
+                const unit = unitOf(item);
+                const mrp = mrpOf(item);
+                const off = mrp > unit;
+                const free = Number(item.freeQuantity || 0);
                 const problem = p.active === false ? 'No longer available — please remove'
                   : p.stockQuantity === 0 ? 'Out of stock — please remove'
                     : item.quantity > p.stockQuantity ? `Only ${p.stockQuantity} left in stock` : '';
@@ -111,8 +129,11 @@ export default function CartPage() {
                       {item.size && <div className="ci-meta">Size: <b>{item.size}</b></div>}
                       <div className="ci-price">
                         <b>{inr(unit)}</b>
-                        {off && <><s>{inr(p.price)}</s><em>{Math.round((1 - unit / Number(p.price)) * 100)}% off</em></>}
+                        {off && <><s>{inr(mrp)}</s><em>{Math.round((1 - unit / mrp) * 100)}% off</em></>}
                       </div>
+                      {free > 0 && (
+                        <div className="ci-free"><FiGift /> {free === item.quantity ? (free === 1 ? 'FREE' : `All ${free} FREE`) : `${free} of ${item.quantity} FREE`}{cart.discountLabel ? ` · ${cart.discountLabel}` : ''}</div>
+                      )}
                       {problem && <div className="ci-problem">{problem}</div>}
                       <div className="ci-actions">
                         <div className="stepper">
@@ -123,7 +144,10 @@ export default function CartPage() {
                         <button className="ci-remove" onClick={() => handleRemove(item.id)} disabled={busyId === item.id}>
                           <FiTrash2 /> Remove
                         </button>
-                        <b className="ci-line">{inr(item.subtotal)}</b>
+                        <b className="ci-line">
+                          {free > 0 && <s className="ci-line-old">{inr(item.subtotal)}</s>}
+                          {inr(Number(item.subtotal) - free * unit)}
+                        </b>
                       </div>
                     </div>
                   </div>
@@ -135,7 +159,8 @@ export default function CartPage() {
           <aside className="cart-summary-card">
             <h2>Price details</h2>
             <div className="row"><span>Price ({count} items)</span><span>{inr(mrpTotal)}</span></div>
-            {savings > 0 && <div className="row green"><span>Discount</span><span>− {inr(savings)}</span></div>}
+            {priceSavings > 0 && <div className="row green"><span>Discount</span><span>− {inr(priceSavings)}</span></div>}
+            {offerDiscount > 0 && <div className="row green"><span>Offer{cart.discountLabel ? ` (${cart.discountLabel})` : ''}</span><span>− {inr(offerDiscount)}</span></div>}
             <div className="row"><span>Delivery</span><span className={shipping === 0 ? 'green' : ''}>{shipping === 0 ? 'FREE' : inr(shipping)}</span></div>
             <div className="row total"><span>Total amount</span><span>{inr(grand)}</span></div>
             {savings > 0 && <div className="saved">You save {inr(savings)} on this order 🎉</div>}
@@ -159,12 +184,19 @@ export default function CartPage() {
         </Link>
       </div>
 
+      <PromoPopup page="cart" />
       <style jsx>{styles}</style>
     </div>
   );
 }
 
 const styles = css`
+  .offer-banner { display: flex; gap: 12px; align-items: center; background: #fdf2f4; border: 1px dashed #e8a5b3; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.88rem; color: #7a2e3a; }
+  .offer-banner :global(svg) { font-size: 1.3rem; flex-shrink: 0; }
+  .offer-banner b { display: block; }
+  .offer-banner span { display: block; color: #9a4a58; font-weight: 600; }
+  .ci-free { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; font-size: 0.75rem; font-weight: 800; color: #fff; background: #16a34a; border-radius: 999px; padding: 3px 10px; letter-spacing: 0.02em; }
+  .ci-line-old { color: #94a3b8; font-weight: 500; font-size: 0.82rem; margin-right: 6px; }
   .cart-wrap { background: #f6f7fb; min-height: 80vh; padding-bottom: 140px; }
   .cart-inner { max-width: 1120px; margin: 0 auto; padding: 16px 12px; }
   .cart-title { font-size: 1.3rem; font-weight: 800; margin: 4px 4px 14px; }

@@ -11,12 +11,19 @@ import { SHOP } from '../../config/shop';
 import { RETURN_POLICY, SHIPPING } from '../../config/policy';
 import { serverGet, publicProduct } from '../../utils/serverApi';
 import { productPath, productIdFromParam, categoryPath } from '../../utils/urls';
+import ProductCard, { priceInfo } from '../../components/ProductCard';
+import PosterScene from '../../components/poster/PosterScene';
+import SizeChart from '../../components/poster/SizeChart';
+import PromoPopup from '../../components/poster/PromoPopup';
+import { themeVars, PosterNav, OfferCards, TrustCards, ProductNote } from '../../components/poster/PosterBlocks';
+import { usePosterDisplay, useCategories } from '../../components/poster/usePoster';
+import { withDefaults } from '../../utils/display';
 import {
   FiShoppingCart, FiArrowLeft, FiStar, FiPackage,
   FiTag, FiLoader, FiImage, FiCheck, FiMinus, FiPlus
 } from 'react-icons/fi';
 
-export default function ProductDetail({ initialProduct }) {
+export default function ProductDetail({ initialProduct, posterDisplay }) {
   const router = useRouter();
   const id = router.query.id && productIdFromParam(router.query.id);
   const { addToCart } = useCart();
@@ -29,6 +36,29 @@ export default function ProductDetail({ initialProduct }) {
   const [selectedSize, setSelectedSize] = useState('');
   const [activeImage, setActiveImage] = useState(0);
   const [imageError, setImageError] = useState({});
+  const [related, setRelated] = useState([]);
+
+  const display = usePosterDisplay(posterDisplay, product?.category?.id);
+  const poster = display?.config ? withDefaults(display.config, display.categoryName) : null;
+  const categories = useCategories();
+
+  // posters: pick the first size so the price of that size shows right away
+  useEffect(() => {
+    if (poster?.productPage?.preselectFirstSize && product?.sizes?.length > 0 && !selectedSize) {
+      setSelectedSize(product.sizes[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id, !!poster]);
+
+  // "You may also like": more from the same category
+  useEffect(() => {
+    setRelated([]);
+    if (!product?.category?.id || !poster?.productPage?.showRelated) return;
+    productService.searchProducts({ categoryId: product.category.id, size: 13, includeSub: false })
+      .then(r => setRelated((r.data?.content || []).filter(p => p.id !== product.id).slice(0, 12)))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id, poster?.productPage?.showRelated]);
 
   useEffect(() => {
     // server already rendered this product (SEO); refetch only on client-side id changes
@@ -113,19 +143,38 @@ export default function ProductDetail({ initialProduct }) {
 
   if (!product) return null;
 
-  const hasDiscount = product.discountPrice && product.discountPrice < product.price;
-  const displayPrice = hasDiscount ? product.discountPrice : product.price;
-  const discountPercent = hasDiscount
-    ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
-    : 0;
+  // price of the chosen size (size prices), else the lowest price ("From")
+  const sizePrice = (product.sizePrices || []).find(sp => sp.size === selectedSize);
+  const base = priceInfo(product);
+  const chosen = sizePrice
+    ? { price: Number(sizePrice.price), mrp: sizePrice.mrp && Number(sizePrice.mrp) > Number(sizePrice.price) ? Number(sizePrice.mrp) : null, from: false }
+    : selectedSize ? { price: Number(product.discountPrice || product.price), mrp: product.discountPrice ? Number(product.price) : null, from: false }
+      : base;
+  const hasDiscount = !!chosen.mrp;
+  const displayPrice = chosen.price;
+  const discountPercent = hasDiscount ? Math.round(((chosen.mrp - chosen.price) / chosen.mrp) * 100) : 0;
+  const priceOfSize = (size) => {
+    const sp = (product.sizePrices || []).find(x => x.size === size);
+    return sp ? Number(sp.price) : null;
+  };
   const images = product.images && product.images.length > 0 ? product.images : [];
   const inStock = product.stockQuantity > 0;
+
+  // gallery: wall template look first, then the photos, then the size chart (poster store)
+  const chartOn = poster?.sizeChart?.enabled && (poster.sizeChart.image || (product.sizes || []).length > 0);
+  const slides = [
+    ...(product.display ? [{ type: 'scene' }] : []),
+    ...images.map((url, i) => ({ type: 'img', url, i })),
+    ...(chartOn ? [{ type: 'chart' }] : []),
+  ];
+  const slide = slides[activeImage] || slides[0];
 
   const fmt = (n) => Number(n).toLocaleString('en-IN');
 
   return (
-    <div className="pd-page">
+    <div className={`pd-page ${poster ? 'is-poster' : ''}`} style={poster ? themeVars(poster.theme) : undefined}>
       <ProductSeo product={product} images={images} price={displayPrice} inStock={inStock} />
+      {poster && <PosterNav display={{ ...display, config: poster }} categories={categories} />}
       <div className="container">
         {/* Breadcrumb */}
         <nav className="pd-breadcrumb">
@@ -145,12 +194,16 @@ export default function ProductDetail({ initialProduct }) {
         <div className="pd-layout">
           {/* Image Gallery */}
           <div className="pd-gallery">
-            <div className="pd-main-image">
-              {images.length > 0 && !imageError[activeImage] ? (
+            <div className={`pd-main-image ${slide && slide.type !== 'img' ? 'flush' : ''}`}>
+              {slide?.type === 'scene' ? (
+                <PosterScene look={product.display} images={images} alt={product.name} ratio={1} quality="large" />
+              ) : slide?.type === 'chart' ? (
+                <SizeChart chart={poster.sizeChart} sizes={poster.sizeChart.image ? [] : product.sizes} ratio={1} />
+              ) : slide && !imageError[slide.i] ? (
                 <img
-                  src={cloudinaryPad(images[activeImage], 720, 960)}
+                  src={cloudinaryPad(slide.url, 720, 960)}
                   alt={product.name}
-                  onError={() => setImageError(prev => ({ ...prev, [activeImage]: true }))}
+                  onError={() => setImageError(prev => ({ ...prev, [slide.i]: true }))}
                 />
               ) : (
                 <div className="pd-no-image">
@@ -169,16 +222,21 @@ export default function ProductDetail({ initialProduct }) {
               </div>
             </div>
 
-            {images.length > 1 && (
+            {slides.length > 1 && (
               <div className="pd-thumbnails">
-                {images.map((img, i) => (
+                {slides.map((sl, k) => (
                   <button
-                    key={i}
-                    className={`pd-thumb ${i === activeImage ? 'active' : ''}`}
-                    onClick={() => setActiveImage(i)}
+                    key={k}
+                    className={`pd-thumb ${k === activeImage ? 'active' : ''}`}
+                    onClick={() => setActiveImage(k)}
+                    aria-label={sl.type === 'scene' ? 'On the wall' : sl.type === 'chart' ? 'Size chart' : `Photo ${sl.i + 1}`}
                   >
-                    {!imageError[i] ? (
-                      <img src={cloudinaryPad(img, 200, 267)} alt={`${product.name} ${i + 1}`} onError={() => setImageError(prev => ({ ...prev, [i]: true }))} />
+                    {sl.type === 'scene' ? (
+                      <PosterScene look={product.display} images={images} alt="" ratio={1} quality="thumb" />
+                    ) : sl.type === 'chart' ? (
+                      <div className="pd-thumb-chart">📏<small>Size</small></div>
+                    ) : !imageError[sl.i] ? (
+                      <img src={cloudinaryPad(sl.url, 200, 267)} alt={`${product.name} ${sl.i + 1}`} onError={() => setImageError(prev => ({ ...prev, [sl.i]: true }))} />
                     ) : (
                       <div className="pd-thumb-placeholder"><FiImage /></div>
                     )}
@@ -262,10 +320,10 @@ export default function ProductDetail({ initialProduct }) {
 
             {/* Price */}
             <div className="pd-price-block">
-              <span className="pd-price">₹{fmt(displayPrice)}</span>
+              <span className="pd-price">{chosen.from ? <small className="pd-from">From </small> : null}₹{fmt(displayPrice)}</span>
               {hasDiscount && (
                 <>
-                  <span className="pd-original-price">₹{fmt(product.price)}</span>
+                  <span className="pd-original-price">₹{fmt(chosen.mrp)}</span>
                   <span className="pd-discount-tag">Save {discountPercent}%</span>
                 </>
               )}
@@ -293,6 +351,7 @@ export default function ProductDetail({ initialProduct }) {
                       onClick={() => setSelectedSize(size)}
                     >
                       {size}
+                      {priceOfSize(size) != null && <small className="pd-size-price">₹{fmt(priceOfSize(size))}</small>}
                     </button>
                   ))}
                 </div>
@@ -323,6 +382,8 @@ export default function ProductDetail({ initialProduct }) {
               </div>
             )}
 
+            {poster && <OfferCards config={poster} compact />}
+
             {/* Add to Cart */}
             <button
               className={`pd-add-btn ${adding ? 'loading' : ''}`}
@@ -352,6 +413,8 @@ export default function ProductDetail({ initialProduct }) {
               )}
             </div>
 
+            {poster && <ProductNote note={poster.productNote} />}
+
             {/* Description */}
             {product.description && (
               <div className="pd-description">
@@ -362,6 +425,15 @@ export default function ProductDetail({ initialProduct }) {
           </div>
         </div>
 
+        {poster && related.length > 0 && (
+          <section className="pd-related">
+            <h2>{poster.productPage?.relatedHeading || 'You may also like'}</h2>
+            <div className="meesho-grid">
+              {related.map(p => <ProductCard key={p.id} product={p} />)}
+            </div>
+          </section>
+        )}
+
         {/* Back Button */}
         <div className="pd-back">
           <button onClick={() => router.back()} className="btn btn-ghost">
@@ -370,8 +442,25 @@ export default function ProductDetail({ initialProduct }) {
         </div>
       </div>
 
+      {poster && <TrustCards trust={poster.trust} />}
+      <PromoPopup page="product" categoryId={product.category?.id} />
+
       <style jsx>{`
         .pd-page { padding: 2rem 0 4rem; }
+        .pd-page.is-poster { padding-top: 0; background: var(--pz-bg); }
+        .pd-page.is-poster .container { padding-top: 1.25rem; }
+        .is-poster .pd-title { font-family: var(--pz-head); }
+        .is-poster .pd-size-btn.active { background: var(--pz-text); border-color: var(--pz-text); }
+        .is-poster .pd-add-btn { background: var(--pz-accent); box-shadow: none; }
+        .is-poster :global(.meesho-add-btn) { background: var(--pz-text); }
+        .pd-main-image.flush { padding: 0; }
+        .pd-from { font-size: 0.55em; font-weight: 600; color: var(--gray-500); }
+        .pd-size-btn { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.2; }
+        .pd-size-price { font-size: 0.72rem; font-weight: 500; opacity: 0.8; }
+        .pd-thumb-chart { width: 100%; height: 100%; display: grid; place-items: center; align-content: center; font-size: 1.3rem; background: #f6f1ea; }
+        .pd-thumb-chart small { font-size: 0.65rem; font-weight: 700; color: #5a3b26; }
+        .pd-related { margin-top: 2rem; }
+        .pd-related h2 { font-family: var(--pz-head, inherit); font-size: 1.35rem; margin-bottom: 1rem; text-align: center; }
 
         .pd-breadcrumb {
           display: flex; align-items: center; gap: 0.5rem;
@@ -685,6 +774,12 @@ export async function getStaticProps({ params }) {
   if (r.ok && `/products/${params.id}` !== productPath(r.data)) {
     return { redirect: { destination: productPath(r.data), permanent: true }, revalidate: 600 };
   }
+  // poster store (Customise Display) settings for the product's category
+  let posterDisplay = null;
+  if (r.ok && r.data?.category?.id) {
+    const d = await serverGet(`/categories/${r.data.category.id}/display`);
+    if (d.ok && d.data?.config) posterDisplay = d.data;
+  }
   // backend unreachable: still render, the client fetches as before
-  return { props: { initialProduct: r.ok ? publicProduct(r.data) : null }, revalidate: r.ok ? 600 : 30 };
+  return { props: { initialProduct: r.ok ? publicProduct(r.data) : null, posterDisplay }, revalidate: r.ok ? 600 : 30 };
 }

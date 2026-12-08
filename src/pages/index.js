@@ -4,6 +4,7 @@ import Seo from '../components/Seo';
 import { FiTruck, FiShield, FiHeadphones, FiArrowRight } from 'react-icons/fi';
 import { MdCurrencyRupee } from 'react-icons/md';
 import ProductCard from '../components/ProductCard';
+import PromoPopup from '../components/poster/PromoPopup';
 import { productService } from '../services/productService';
 import { categoryService } from '../services/categoryService';
 import { categoryPath } from '../utils/urls';
@@ -101,7 +102,7 @@ export default function Home({ initial }) {
               <div className="cat-chip-img-wrap"><span className="cat-chip-emoji">🛍️</span></div>
               <span className="cat-chip-label">All</span>
             </Link>
-            {categories.map(cat => (
+            {categories.filter(c => !c.parentId).map(cat => (
               <Link key={cat.id} href={categoryPath(cat)} className="cat-chip">
                 <div className="cat-chip-img-wrap">
                   {cat.imageUrl
@@ -175,6 +176,8 @@ export default function Home({ initial }) {
           </div>
         )}
       </section>
+
+      <PromoPopup page="home" />
 
       <style jsx>{`
         .hero {

@@ -5,7 +5,7 @@ import { useRouter } from 'next/router';
 import {
   FiGrid, FiShoppingBag, FiFileText, FiAlertCircle, FiPackage, FiTag, FiLayers,
   FiSearch, FiTruck, FiUsers, FiMenu, FiX, FiLogOut, FiExternalLink, FiMaximize,
-  FiShoppingCart, FiMoreHorizontal, FiGift,
+  FiShoppingCart, FiMoreHorizontal, FiGift, FiSliders,
 } from 'react-icons/fi';
 import { MdCurrencyRupee } from 'react-icons/md';
 import { useAuth } from '../../context/AuthContext';
@@ -29,6 +29,12 @@ export const ADMIN_NAV = [
       { href: '/admin/products', label: 'Products', icon: FiPackage },
       { href: '/admin/categories', label: 'Categories', icon: FiLayers },
       { href: '/admin/barcodes', label: 'Barcode Labels', icon: FiTag },
+    ],
+  },
+  {
+    title: 'Website',
+    items: [
+      { href: '/admin/display', label: 'Customise Display', icon: FiSliders },
     ],
   },
   {

@@ -6,6 +6,20 @@ import { showToast } from '../utils/toast';
 import { FiHeart, FiLoader } from 'react-icons/fi';
 import { cloudinaryPad } from '../utils/cloudinary';
 import { productPath } from '../utils/urls';
+import PosterScene from './poster/PosterScene';
+
+/** Lowest price and its MRP: a product with size prices shows "From ₹X". */
+export function priceInfo(product) {
+  const sp = (product.sizePrices || []).filter(s => Number(s.price) > 0);
+  const base = Number(product.discountPrice || product.price);
+  const sized = new Set(sp.map(s => s.size));
+  const unsized = (product.sizes || []).some(s => !sized.has(s));
+  const options = sp.map(s => ({ price: Number(s.price), mrp: Number(s.mrp || 0) || null }));
+  if (sp.length === 0 || unsized) options.push({ price: base, mrp: product.discountPrice ? Number(product.price) : null });
+  const best = options.reduce((a, b) => (b.price < a.price ? b : a));
+  const prices = new Set(options.map(o => o.price));
+  return { price: best.price, mrp: best.mrp && best.mrp > best.price ? best.mrp : null, from: prices.size > 1 };
+}
 
 const ProductCard = ({ product }) => {
   const router = useRouter();
@@ -37,10 +51,11 @@ const ProductCard = ({ product }) => {
     }
   };
 
-  const displayPrice = product.discountPrice || product.price;
-  const hasDiscount = product.discountPrice && product.discountPrice < product.price;
+  const info = priceInfo(product);
+  const displayPrice = info.price;
+  const hasDiscount = !!info.mrp;
   const discountPercent = hasDiscount
-    ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
+    ? Math.round(((info.mrp - info.price) / info.mrp) * 100)
     : 0;
 
   const imageUrl = product.images && product.images.length > 0
@@ -52,7 +67,9 @@ const ProductCard = ({ product }) => {
       <Link href={productPath(product)} className="meesho-card-link">
         {/* Image */}
         <div className="meesho-img-wrap">
-          {imageUrl && !imageError ? (
+          {product.display ? (
+            <PosterScene look={product.display} images={product.images || []} alt={product.name} ratio={0.75} />
+          ) : imageUrl && !imageError ? (
             <img
               src={imageUrl}
               alt={product.name}
@@ -93,10 +110,10 @@ const ProductCard = ({ product }) => {
         <div className="meesho-info">
           <p className="meesho-name">{product.name}</p>
           <div className="meesho-price-row">
-            <span className="meesho-price">₹{displayPrice?.toLocaleString('en-IN')}</span>
+            <span className="meesho-price">{info.from ? 'From ' : ''}₹{displayPrice?.toLocaleString('en-IN')}</span>
             {hasDiscount && (
               <>
-                <span className="meesho-mrp">₹{product.price?.toLocaleString('en-IN')}</span>
+                <span className="meesho-mrp">₹{info.mrp?.toLocaleString('en-IN')}</span>
                 <span className="meesho-off">{discountPercent}% off</span>
               </>
             )}

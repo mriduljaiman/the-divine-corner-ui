@@ -141,7 +141,7 @@ export default function OrderDetailPage() {
           <div className="od-price-row"><span>Shipping</span><span>₹{Number(order.shippingCharges).toLocaleString('en-IN')}</span></div>
         )}
         {Number(order.discount) > 0 && (
-          <div className="od-price-row od-discount"><span>Discount</span><span>−₹{Number(order.discount).toLocaleString('en-IN')}</span></div>
+          <div className="od-price-row od-discount"><span>Discount{order.discountNote ? ` (${order.discountNote})` : ''}</span><span>−₹{Number(order.discount).toLocaleString('en-IN')}</span></div>
         )}
         <div className="od-price-row od-total"><span>Total</span><span>₹{Number(order.totalAmount).toLocaleString('en-IN')}</span></div>
       </div>

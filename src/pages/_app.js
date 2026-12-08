@@ -11,6 +11,7 @@ import BottomNav from '../components/BottomNav';
 import TawkTo from '../components/TawkTo';
 import PWAInstallBanner from '../components/PWAInstallBanner';
 import LocalFooter from '../components/LocalFooter';
+import PosterTopBar from '../components/poster/PosterTopBar';
 
 const SplashScreen = dynamic(() => import('../components/SplashScreen'), { ssr: false });
 
@@ -22,8 +23,12 @@ const Toaster = dynamic(
 function MyApp({ Component, pageProps }) {
   const router = useRouter();
   const isAdminArea = router.pathname.startsWith('/admin');
+  // Poster store pages (Customise Display) get the running offer bar above the header
+  const posterCategoryId = pageProps?.category?.id || pageProps?.initialProduct?.category?.id || null;
   const getLayout = Component.getLayout || ((page) => (
     <>
+      <PosterTopBar initial={pageProps?.posterDisplay || null} categoryId={posterCategoryId}
+        productPage={!!pageProps?.initialProduct} />
       <Header />
       <main className="main-content">
         {page}

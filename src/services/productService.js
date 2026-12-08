@@ -11,6 +11,8 @@ export const productService = {
     if (filters.minPrice) params.append('minPrice', filters.minPrice);
     if (filters.maxPrice) params.append('maxPrice', filters.maxPrice);
     if (filters.search) params.append('search', filters.search);
+    if (filters.sort) params.append('sort', filters.sort);
+    if (filters.includeSub === false) params.append('includeSub', 'false');
     params.append('page', filters.page || 0);
     params.append('size', filters.size || 12);
     return api.get(`/products/search?${params.toString()}`);
@@ -20,13 +22,15 @@ export const productService = {
     const params = new URLSearchParams();
     params.append('page', page);
     params.append('size', size);
-    params.append('sortBy', 'name');
-    params.append('sortDir', 'ASC');
+    params.append('sort', 'name');
     if (search.trim()) params.append('search', search.trim());
     return api.get(`/products/search?${params.toString()}`);
   },
 
   getFeaturedProducts: () => api.get('/products/featured'),
+  /** GET a ready-made path such as "/products/search?categoryId=…" */
+  raw: (path) => api.get(path),
+  getCategoryDisplay: (categoryId) => api.get(`/categories/${categoryId}/display`),
   getProductById: (id) => api.get(`/products/${id}`),
   getProductBySku: (sku) => api.get(`/products/sku/${encodeURIComponent(sku)}`),
   createProduct: (data) => api.post('/products', data),

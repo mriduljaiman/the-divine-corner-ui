@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import axios from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import { adminLayout } from '../../../components/admin/AdminLayout';
+import ParentCategoryField from '../../../components/admin/ParentCategoryField';
 
 export default function NewCategory() {
   const EMOJI_OPTIONS = ['📚','🎁','🧸','✏️','🛍️','🎀','🖊️','📖','🎮','🧩','🎨','🪀','📦','🎭','🌸','🪔','💎','🕯️','🙏','🔮','🌿','⭐','🎯','🏠','👗','👟','🍬','🎵','💻','📱'];
@@ -12,7 +13,9 @@ export default function NewCategory() {
     description: '',
     imageUrl: '',
     icon: '',
-    skuPrefix: ''
+    skuPrefix: '',
+    parentId: '',
+    sortOrder: ''
   });
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -24,6 +27,11 @@ export default function NewCategory() {
     }
   }, []);
 
+  // "Add sub category" from the list opens this page with ?parent=<id>
+  useEffect(() => {
+    if (router.query.parent) setFormData(prev => ({ ...prev, parentId: String(router.query.parent) }));
+  }, [router.query.parent]);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -34,7 +42,11 @@ export default function NewCategory() {
     setLoading(true);
 
     try {
-      await axios.post('/categories', formData);
+      await axios.post('/categories', {
+        ...formData,
+        parentId: formData.parentId || null,
+        sortOrder: formData.sortOrder === '' ? null : parseInt(formData.sortOrder, 10),
+      });
       alert('Category created successfully!');
       router.push('/admin/categories');
     } catch (error) {
@@ -83,6 +95,13 @@ export default function NewCategory() {
           />
           <small>This prefix will be used for auto-generating product SKUs</small>
         </div>
+
+        <ParentCategoryField
+          value={formData.parentId}
+          onChange={v => setFormData(prev => ({ ...prev, parentId: v }))}
+          sortOrder={formData.sortOrder}
+          onSortChange={v => setFormData(prev => ({ ...prev, sortOrder: v }))}
+        />
 
         <div className="form-group">
           <label htmlFor="description">Description</label>

@@ -32,7 +32,7 @@ export default function CategoriesPage() {
         </div>
       ) : categories.length > 0 ? (
         <div className="categories-app-grid">
-          {categories.map(cat => (
+          {categories.filter(c => !c.parentId).map(cat => (
             <Link
               key={cat.id}
               href={categoryPath(cat)}

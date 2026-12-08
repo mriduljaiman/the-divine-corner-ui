@@ -7,6 +7,8 @@ import ImageUpload from '../../../components/ImageUpload';
 import { showToast } from '../../../utils/toast';
 import { FiSave, FiX, FiStar, FiPlus } from 'react-icons/fi';
 import { adminLayout } from '../../../components/admin/AdminLayout';
+import { SizeEditor, TemplatePicker, sizePricesForApi } from '../../../components/admin/PosterFields';
+import { categoryTree } from '../../../components/admin/ParentCategoryField';
 
 export default function EditProduct() {
   const router = useRouter();
@@ -29,6 +31,9 @@ export default function EditProduct() {
     color: '',
     variantGroupId: '',
     sizes: [],
+    sizePrices: [],
+    displayTemplate: '',
+    displayFrames: '',
     featured: false,
     images: []
   });
@@ -60,6 +65,9 @@ export default function EditProduct() {
         color: p.color || '',
         variantGroupId: p.variantGroupId || '',
         sizes: p.sizes || [],
+        sizePrices: (p.sizePrices || []).map(sp => ({ size: sp.size, price: sp.price ?? '', mrp: sp.mrp ?? '' })),
+        displayTemplate: p.displayTemplate || '',
+        displayFrames: p.displayFrames || '',
         featured: p.featured || false,
         images: p.images || []
       });
@@ -140,6 +148,10 @@ export default function EditProduct() {
         price: parseFloat(formData.price),
         discountPrice: formData.discountPrice !== '' ? parseFloat(formData.discountPrice) : null,
         stockQuantity: parseInt(formData.stockQuantity),
+        sizePrices: sizePricesForApi(formData.sizePrices),
+        displayTemplate: formData.displayTemplate || '',
+        // 0 tells the server "use the template default"
+        displayFrames: formData.displayFrames ? parseInt(formData.displayFrames, 10) : 0,
       };
       await productService.updateProduct(id, productData);
       showToast.success('Product updated successfully!');
@@ -202,8 +214,8 @@ export default function EditProduct() {
               <label>Category *</label>
               <select name="categoryId" value={formData.categoryId} onChange={handleChange} required>
                 <option value="">Select a category</option>
-                {categories.map(c => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
+                {categoryTree(categories).map(c => (
+                  <option key={c.id} value={c.id}>{'   '.repeat(c.depth)}{c.depth ? '└ ' : ''}{c.name}</option>
                 ))}
               </select>
             </div>
@@ -299,42 +311,22 @@ export default function EditProduct() {
             </div>
           </div>
 
-          {/* Sizes */}
-          <div className="form-section" style={sectionStyle}>
-            <h3 style={{ ...sectionHeadStyle, marginBottom: '0.5rem' }}>Size Options</h3>
-            <p style={{ fontSize: '0.85rem', color: 'var(--gray-500)', marginBottom: '1rem' }}>
-              Select available sizes — only selected sizes will show to customers.
-            </p>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              {['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '0', '1', '2', '3', '4', '5', '6', '7'].map(size => {
-                const active = formData.sizes.includes(size);
-                return (
-                  <label key={size} style={{
-                    display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer',
-                    padding: '6px 14px',
-                    border: `1.5px solid ${active ? 'var(--primary)' : 'var(--gray-300)'}`,
-                    borderRadius: 'var(--radius)',
-                    background: active ? 'var(--primary)' : '#fff',
-                    color: active ? '#fff' : 'var(--gray-700)',
-                    fontWeight: 500, fontSize: '0.875rem', transition: 'all 0.15s'
-                  }}>
-                    <input
-                      type="checkbox"
-                      style={{ display: 'none' }}
-                      checked={active}
-                      onChange={() => setFormData(prev => ({
-                        ...prev,
-                        sizes: active
-                          ? prev.sizes.filter(s => s !== size)
-                          : [...prev.sizes, size]
-                      }))}
-                    />
-                    {size}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
+          {/* Sizes (with own price per size) */}
+          <SizeEditor
+            sizes={formData.sizes}
+            sizePrices={formData.sizePrices}
+            basePrice={formData.discountPrice || formData.price}
+            onChange={({ sizes, sizePrices }) => setFormData(prev => ({ ...prev, sizes, sizePrices }))}
+          />
+
+          {/* Wall look (poster templates from Customise Display) */}
+          <TemplatePicker
+            categoryId={formData.categoryId}
+            images={formData.images}
+            value={formData.displayTemplate}
+            frames={formData.displayFrames}
+            onChange={({ template, frames }) => setFormData(prev => ({ ...prev, displayTemplate: template, displayFrames: frames }))}
+          />
 
           {/* Additional Options */}
           <div className="form-section" style={sectionStyle}>

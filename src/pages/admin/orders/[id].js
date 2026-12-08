@@ -122,7 +122,7 @@ export default function AdminOrderDetail() {
             <div className="aod-row"><span>Subtotal</span><span>{money(order.subtotal)}</span></div>
             <div className="aod-row"><span>Shipping</span><span>{money(order.shippingCharges)}</span></div>
             {Number(order.discount) > 0 && (
-              <div className="aod-row"><span>Discount</span><span>−{money(order.discount)}</span></div>
+              <div className="aod-row"><span>Discount{order.discountNote ? ` (${order.discountNote})` : ''}</span><span>−{money(order.discount)}</span></div>
             )}
             <div className="aod-row aod-total"><span>Total</span><span>{money(order.totalAmount)}</span></div>
           </section>

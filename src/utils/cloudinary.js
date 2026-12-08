@@ -15,3 +15,21 @@ export function cloudinaryPad(url, w = 800, h = 1067) {
   }
   return replaced;
 }
+
+/** Crop-to-fill (no white bars): for posters shown inside frames on a wall. */
+export function cloudinaryFill(url, w = 600, h = 830) {
+  if (!url || !url.includes('res.cloudinary.com')) return url;
+  const transform = `c_fill,g_auto,w_${w},h_${h},q_auto,f_auto`;
+  const replaced = url.replace(/\/image\/upload\/c_[^/]+\//, `/image/upload/${transform}/`);
+  if (replaced === url) return url.replace('/image/upload/', `/image/upload/${transform}/`);
+  return replaced;
+}
+
+/** Resize keeping the whole picture (banners, backgrounds). */
+export function cloudinaryWidth(url, w = 1200) {
+  if (!url || !url.includes('res.cloudinary.com')) return url;
+  const transform = `c_limit,w_${w},q_auto,f_auto`;
+  const replaced = url.replace(/\/image\/upload\/c_[^/]+\//, `/image/upload/${transform}/`);
+  if (replaced === url) return url.replace('/image/upload/', `/image/upload/${transform}/`);
+  return replaced;
+}

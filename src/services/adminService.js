@@ -61,4 +61,11 @@ export const adminService = {
   lookup: (code) => api.get(`/products/lookup/${encodeURIComponent(code)}`),
   searchProducts: (params) => api.get(`/products/search${qs(params)}`),
   categories: () => api.get('/categories'),
+  allCategories: () => api.get('/categories/all?page=0&size=500'),
+
+  // Customise Display (poster store settings per category)
+  displays: () => api.get('/admin/display'),
+  display: (categoryId) => api.get(`/admin/display/${categoryId}`),
+  saveDisplay: (categoryId, enabled, config) => api.put(`/admin/display/${categoryId}`, { enabled, config }),
+  deleteDisplay: (categoryId) => api.delete(`/admin/display/${categoryId}`),
 };

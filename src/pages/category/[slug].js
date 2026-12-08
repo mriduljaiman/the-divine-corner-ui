@@ -5,12 +5,41 @@ import { SEO_PAGES } from '../../config/seoPages';
 import { SHOP } from '../../config/shop';
 import { serverGet, publicProduct } from '../../utils/serverApi';
 import { slugify, productPath } from '../../utils/urls';
+import PosterStore, { sectionQuery, sectionKey, pickSectionProducts } from '../../components/poster/PosterStore';
 
 const MAX_PRODUCTS = 100;
 
 // Server-rendered category listing so Google sees the products (the /products?category=
 // filter page loads them in the browser only).
-export default function CategoryPage({ category, products, guides }) {
+export default function CategoryPage(props) {
+  if (props.posterDisplay) return <PosterCategory {...props} />;
+  return <PlainCategory {...props} />;
+}
+
+// Customise Display is set for this category (or its parent): the poster store layout
+function PosterCategory({ category, products, total, posterDisplay, categories, sectionProducts }) {
+  const path = `/category/${slugify(category.name)}`;
+  const itemList = products.length > 0 && {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    itemListElement: products.slice(0, 50).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SHOP.url}${productPath(p)}`, name: p.name })),
+  };
+  return (
+    <>
+      <Seo
+        title={`${category.name} | Buy Online – ${SHOP.name}, Jaipur`}
+        description={category.description
+          || `Shop ${category.name.toLowerCase()} online at ${SHOP.name}. ${total} designs, offers applied automatically in the cart, cash on delivery.`}
+        path={path}
+        jsonLd={itemList ? [itemList] : []}
+      />
+      <PosterStore category={category} initialDisplay={posterDisplay} categories={categories}
+        sectionProducts={sectionProducts} products={products} total={total} />
+    </>
+  );
+}
+
+function PlainCategory({ category, products, guides }) {
   const path = `/category/${slugify(category.name)}`;
   const itemList = products.length > 0 && {
     '@context': 'https://schema.org',
@@ -73,13 +102,45 @@ export async function getStaticProps({ params }) {
   const category = res.data.find(c => slugify(c.name) === params.slug);
   if (!category) return { notFound: true, revalidate: 300 };
 
+  const cat = {
+    id: category.id, name: category.name, description: category.description || null,
+    parentId: category.parentId || null, imageUrl: category.imageUrl || null, icon: category.icon || null,
+  };
+
+  // Poster store (Admin → Customise Display) for this category or one above it
+  const disp = await serverGet(`/categories/${category.id}/display`);
+  if (disp.ok && disp.data?.config) {
+    const ownerId = disp.data.categoryId;
+    const isRoot = String(ownerId) === String(category.id);
+    const sections = isRoot ? (disp.data.config.sections || []).filter(s => s.enabled !== false) : [];
+    const [grid, ...sectionRes] = await Promise.all([
+      serverGet(`/products/search?categoryId=${category.id}&size=24&sort=newest`),
+      ...sections.map(s => serverGet(sectionQuery(s, ownerId))),
+    ]);
+    const sectionProducts = {};
+    sections.forEach((s, i) => {
+      sectionProducts[sectionKey(s)] = pickSectionProducts(s, (sectionRes[i].data?.content || []).map(publicProduct));
+    });
+    return {
+      props: {
+        category: cat,
+        posterDisplay: disp.data,
+        categories: res.data.map(c => ({ id: c.id, name: c.name, parentId: c.parentId || null, imageUrl: c.imageUrl || null, icon: c.icon || null, sortOrder: c.sortOrder ?? null })),
+        sectionProducts,
+        products: (grid.data?.content || []).map(publicProduct),
+        total: grid.data?.totalElements || 0,
+      },
+      revalidate: 120,
+    };
+  }
+
   const list = await serverGet(`/products/search?categoryId=${category.id}&size=${MAX_PRODUCTS}`);
   const products = (list.data?.content || []).filter(p => p.active !== false).map(publicProduct);
   const guides = SEO_PAGES.filter(p => p.match.categories.some(n => n.toLowerCase() === category.name.toLowerCase()));
 
   return {
     props: {
-      category: { id: category.id, name: category.name, description: category.description || null },
+      category: cat,
       products,
       guides: guides.map(({ slug, label, emoji }) => ({ slug, label, emoji })),
     },

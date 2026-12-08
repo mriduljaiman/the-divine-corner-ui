@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import ProductCard from '../../components/ProductCard';
+import PromoPopup from '../../components/poster/PromoPopup';
 import { productService } from '../../services/productService';
 import { categoryService } from '../../services/categoryService';
 import { FiFilter, FiChevronDown, FiX } from 'react-icons/fi';
@@ -130,9 +131,12 @@ export default function ProductsPage() {
                 onChange={(e) => handleFilterChange('categoryId', e.target.value)}
               >
                 <option value="">All Categories</option>
-                {categories.map(cat => (
-                  <option key={cat.id} value={cat.id}>{cat.name}</option>
-                ))}
+                {categories.filter(c => !c.parentId).flatMap(cat => [
+                  <option key={cat.id} value={cat.id}>{cat.name}</option>,
+                  ...categories.filter(ch => ch.parentId === cat.id).map(ch => (
+                    <option key={ch.id} value={ch.id}>{'  — '}{ch.name}</option>
+                  )),
+                ])}
               </select>
             </div>
             <div className="filter-panel-group">
@@ -193,6 +197,8 @@ export default function ProductsPage() {
           )}
         </div>
       )}
+
+      <PromoPopup page="search" />
 
       {/* Pagination */}
       {!loading && pagination.totalPages > 1 && (

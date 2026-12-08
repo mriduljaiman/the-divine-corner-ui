@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import axios from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import { adminLayout } from '../../../components/admin/AdminLayout';
+import ParentCategoryField from '../../../components/admin/ParentCategoryField';
 
 export default function EditCategory() {
   const EMOJI_OPTIONS = ['📚','🎁','🧸','✏️','🛍️','🎀','🖊️','📖','🎮','🧩','🎨','🪀','📦','🎭','🌸','🪔','💎','🕯️','🙏','🔮','🌿','⭐','🎯','🏠','👗','👟','🍬','🎵','💻','📱'];
@@ -13,7 +14,9 @@ export default function EditCategory() {
     imageUrl: '',
     icon: '',
     skuPrefix: '',
-    active: true
+    active: true,
+    parentId: '',
+    sortOrder: ''
   });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -40,7 +43,9 @@ export default function EditCategory() {
         imageUrl: response.data.imageUrl || '',
         icon: response.data.icon || '',
         skuPrefix: response.data.skuPrefix || '',
-        active: response.data.active !== false
+        active: response.data.active !== false,
+        parentId: response.data.parentId || '',
+        sortOrder: response.data.sortOrder ?? ''
       });
     } catch (error) {
       alert('Failed to fetch category');
@@ -61,7 +66,11 @@ export default function EditCategory() {
     setSubmitting(true);
 
     try {
-      await axios.put(`/categories/${id}`, formData);
+      await axios.put(`/categories/${id}`, {
+        ...formData,
+        parentId: formData.parentId || '',
+        sortOrder: formData.sortOrder === '' ? null : parseInt(formData.sortOrder, 10),
+      });
       alert('Category updated successfully!');
       router.push('/admin/categories');
     } catch (error) {
@@ -112,6 +121,14 @@ export default function EditCategory() {
           />
           <small>This prefix will be used for auto-generating product SKUs</small>
         </div>
+
+        <ParentCategoryField
+          selfId={id}
+          value={formData.parentId}
+          onChange={v => setFormData(prev => ({ ...prev, parentId: v }))}
+          sortOrder={formData.sortOrder}
+          onSortChange={v => setFormData(prev => ({ ...prev, sortOrder: v }))}
+        />
 
         <div className="form-group">
           <label htmlFor="description">Description</label>
