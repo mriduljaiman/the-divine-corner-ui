@@ -133,7 +133,7 @@ export function whatsappText(bill, siteUrl, rules) {
     '',
     view.discount > 0 ? `Total: ${inr(view.gross)}` : null,
     view.discount > 0 ? `Discount: − ${inr(view.discount)}` : null,
-    bill.loyaltyPointsRedeemed > 0 ? `The Divine Corner Points used: ${bill.loyaltyPointsRedeemed} (${inr(bill.loyaltyRedeemedValue)} off)` : null,
+    bill.loyaltyPointsRedeemed > 0 ? `The Divine Corner Points:- ${inr(bill.loyaltyRedeemedValue, { decimals: true })}` : null,
     `*Total: ${inr(bill.total)}*`,
     `Paid: ${inr(bill.amountPaid)}`,
     Number(bill.amountDue) > 0 ? `*Due: ${inr(bill.amountDue)}*` : null,
