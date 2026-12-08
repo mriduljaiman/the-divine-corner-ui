@@ -39,7 +39,7 @@ export default function Receipt({ bill, site }) {
       <div className="r-rule" />
       {(discount > 0 || pointsOff > 0) && <div className="r-line"><span>Total</span><span>{inr(gross)}</span></div>}
       {discount > 0 && <div className="r-line"><span>Discount</span><span>− {inr(discount)}</span></div>}
-      {pointsOff > 0 && <div className="r-line"><span>Points used ({bill.loyaltyPointsRedeemed})</span><span>− {inr(pointsOff, { decimals: true })}</span></div>}
+      {pointsOff > 0 && <div className="r-line"><span>The Divine Corner Points used ({bill.loyaltyPointsRedeemed})</span><span>− {inr(pointsOff, { decimals: true })}</span></div>}
       <div className="r-line r-total"><span>TOTAL ({bill.totalQuantity} items)</span><span>{inr(bill.total)}</span></div>
       <div className="r-line"><span>Paid ({bill.paymentMethod})</span><span>{inr(bill.amountPaid)}</span></div>
       {Number(bill.amountDue) > 0 && <div className="r-line r-due"><span>Balance due</span><span>{inr(bill.amountDue)}</span></div>}
@@ -47,9 +47,9 @@ export default function Receipt({ bill, site }) {
         <>
           <div className="r-rule" />
           <div className="r-center r-points">
-            {bill.loyaltyGiftPoints > 0 && <div>🎁 Free gift: {bill.loyaltyGifts} ({bill.loyaltyGiftPoints} points)</div>}
-            {bill.loyaltyPointsEarned > 0 && <div>+{bill.loyaltyPointsEarned} TDC loyalty points earned</div>}
-            {bill.loyaltyBalanceAfter != null && <div>Points balance: <b>{bill.loyaltyBalanceAfter}</b></div>}
+            {bill.loyaltyGiftPoints > 0 && <div>🎁 Free gift: {bill.loyaltyGifts} ({bill.loyaltyGiftPoints} The Divine Corner Points)</div>}
+            {bill.loyaltyPointsEarned > 0 && <div>+{bill.loyaltyPointsEarned} The Divine Corner Points earned</div>}
+            {bill.loyaltyBalanceAfter != null && <div>The Divine Corner Points balance: <b>{bill.loyaltyBalanceAfter}</b></div>}
           </div>
         </>
       )}
