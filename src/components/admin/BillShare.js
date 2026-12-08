@@ -29,27 +29,22 @@ export default function BillShare({ bill, children, onBillChange }) {
     window.open(whatsappUrl(bill.customerPhone, whatsappText(bill, site, rules)), '_blank', 'noopener');
   };
 
-  // Bill as a PDF: on phones the share sheet opens (pick WhatsApp → customer); elsewhere it downloads
-  // and the customer's WhatsApp chat opens so the file can be attached.
+  // Bill as a PDF: it downloads, and this customer's WhatsApp chat opens (like "WhatsApp bill")
+  // so the PDF can be attached there. The chat tab is opened first: browsers block pop-ups after a wait.
   const sharePdf = async () => {
     if (making) return;
     const el = receiptRef.current?.querySelector('.dc-receipt');
     if (!el) return;
+    const chat = whatsappUrl(bill.customerPhone, `Namaste 🙏 Your bill ${bill.billNumber} from The Divine Corner (PDF attached).`);
+    const win = window.open('', '_blank');
     setMaking(true);
     try {
       const file = await billPdfFile(el, bill);
-      if (navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: `Bill ${bill.billNumber}`, text: `The Divine Corner — Bill ${bill.billNumber}` });
-        } catch (err) {
-          if (err?.name !== 'AbortError') throw err;
-        }
-      } else {
-        downloadFile(file);
-        window.open(whatsappUrl(bill.customerPhone, `Namaste 🙏 Your bill ${bill.billNumber} from The Divine Corner is attached.`), '_blank', 'noopener');
-        showToast.success('PDF downloaded — attach it in the WhatsApp chat');
-      }
+      downloadFile(file);
+      if (win) win.location.href = chat; else window.open(chat, '_blank', 'noopener');
+      showToast.success('PDF downloaded — chat me 📎 se attach karke bhejo');
     } catch (err) {
+      if (win) win.close();
       showToast.error('Could not make the PDF');
     } finally {
       setMaking(false);
