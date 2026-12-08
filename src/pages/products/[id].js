@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { productService } from '../../services/productService';
 import { useCart } from '../../context/CartContext';
@@ -20,8 +21,12 @@ import { usePosterDisplay, useCategories } from '../../components/poster/usePost
 import { withDefaults } from '../../utils/display';
 import {
   FiShoppingCart, FiArrowLeft, FiStar, FiPackage,
-  FiTag, FiLoader, FiImage, FiCheck, FiMinus, FiPlus
+  FiTag, FiLoader, FiImage, FiCheck, FiMinus, FiPlus, FiCamera
 } from 'react-icons/fi';
+
+// camera view: its code is fetched only when a customer taps the button
+const loadWallView = () => import('../../components/poster/LiveWallView');
+const LiveWallView = dynamic(loadWallView, { ssr: false });
 
 export default function ProductDetail({ initialProduct, posterDisplay }) {
   const router = useRouter();
@@ -37,6 +42,7 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
   const [activeImage, setActiveImage] = useState(0);
   const [imageError, setImageError] = useState({});
   const [related, setRelated] = useState([]);
+  const [wallOpen, setWallOpen] = useState(false);
 
   const display = usePosterDisplay(posterDisplay, product?.category?.id);
   const poster = display?.config ? withDefaults(display.config, display.categoryName) : null;
@@ -168,6 +174,7 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
     ...(chartOn ? [{ type: 'chart' }] : []),
   ];
   const slide = slides[activeImage] || slides[0];
+  const liveOn = !!poster && poster.liveView?.enabled !== false && images.length > 0;
 
   const fmt = (n) => Number(n).toLocaleString('en-IN');
 
@@ -243,6 +250,14 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
                   </button>
                 ))}
               </div>
+            )}
+
+            {liveOn && (
+              <button type="button" className="pd-wall-btn" onClick={() => setWallOpen(true)}
+                onPointerEnter={loadWallView} onTouchStart={loadWallView}>
+                <FiCamera size={18} />
+                {product.display?.layout === 'table' ? (poster.liveView?.tableText || 'View on your table') : (poster.liveView?.wallText || 'View on your wall')}
+              </button>
             )}
           </div>
 
@@ -444,6 +459,22 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
 
       {poster && <TrustCards trust={poster.trust} />}
       <PromoPopup page="product" categoryId={product.category?.id} />
+      {wallOpen && liveOn && (
+        <LiveWallView
+          look={product.display}
+          images={images}
+          name={product.name}
+          sizes={product.sizes || []}
+          size={selectedSize}
+          onSize={setSelectedSize}
+          priceOf={priceOfSize}
+          onAdd={inStock ? handleAddToCart : undefined}
+          adding={adding}
+          texts={poster.liveView}
+          accent={poster.theme?.accent}
+          onClose={() => setWallOpen(false)}
+        />
+      )}
 
       <style jsx>{`
         .pd-page { padding: 2rem 0 4rem; }
@@ -457,6 +488,10 @@ export default function ProductDetail({ initialProduct, posterDisplay }) {
         .pd-from { font-size: 0.55em; font-weight: 600; color: var(--gray-500); }
         .pd-size-btn { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.2; }
         .pd-size-price { font-size: 0.72rem; font-weight: 500; opacity: 0.8; }
+        .pd-wall-btn { margin-top: 12px; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+          height: 46px; border-radius: 12px; cursor: pointer; font-weight: 700; font-size: 0.95rem;
+          border: 1.5px solid var(--pz-accent, var(--primary)); color: var(--pz-accent, var(--primary)); background: #fff; }
+        .pd-wall-btn:hover { background: color-mix(in srgb, var(--pz-accent, #7a2e3a) 8%, #fff); }
         .pd-thumb-chart { width: 100%; height: 100%; display: grid; place-items: center; align-content: center; font-size: 1.3rem; background: #f6f1ea; }
         .pd-thumb-chart small { font-size: 0.65rem; font-weight: 700; color: #5a3b26; }
         .pd-related { margin-top: 2rem; }

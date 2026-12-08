@@ -2,13 +2,12 @@ import '../styles/globals.css';
 import '../styles/admin.css';
 import '../styles/store.css';
 import { useRouter } from 'next/router';
+import { Inter } from 'next/font/google';
 import dynamic from 'next/dynamic';
-import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider } from '../context/AuthContext';
 import { CartProvider } from '../context/CartContext';
 import Header from '../components/Header';
 import BottomNav from '../components/BottomNav';
-import TawkTo from '../components/TawkTo';
 import PWAInstallBanner from '../components/PWAInstallBanner';
 import LocalFooter from '../components/LocalFooter';
 import PosterTopBar from '../components/poster/PosterTopBar';
@@ -19,6 +18,9 @@ const Toaster = dynamic(
   () => import('react-hot-toast').then((mod) => mod.Toaster),
   { ssr: false }
 );
+
+// Self-hosted by Next (no request to Google Fonts, preloaded, no layout shift)
+const inter = Inter({ subsets: ['latin'], display: 'swap', fallback: ['-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'] });
 
 function MyApp({ Component, pageProps }) {
   const router = useRouter();
@@ -39,15 +41,15 @@ function MyApp({ Component, pageProps }) {
   ));
 
   return (
-    <GoogleOAuthProvider clientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || ''}>
     <AuthProvider>
       <CartProvider>
+        <style jsx global>{`html:root { --font-sans: ${inter.style.fontFamily}; }`}</style>
         {getLayout(<Component {...pageProps} />)}
         <SplashScreen />
-        <TawkTo />
         {!isAdminArea && <PWAInstallBanner />}
         <Toaster
           position="top-right"
+          containerStyle={{ zIndex: 10100 }}
           toastOptions={{
             duration: 4000,
             style: {
@@ -74,7 +76,6 @@ function MyApp({ Component, pageProps }) {
         />
       </CartProvider>
     </AuthProvider>
-    </GoogleOAuthProvider>
   );
 }
 

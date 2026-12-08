@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
-import { GoogleLogin } from '@react-oauth/google';
+import GoogleButton from '../../components/GoogleButton';
 import { useAuth } from '../../context/AuthContext';
 import { getRedirectTarget } from '../../utils/redirect';
 
@@ -60,7 +60,7 @@ export default function LoginPage() {
 
         {/* Google Login */}
         <div className="google-btn-wrap">
-          <GoogleLogin
+          <GoogleButton
             onSuccess={handleGoogleSuccess}
             onError={() => setError('Google login failed. Please try again.')}
             useOneTap={false}

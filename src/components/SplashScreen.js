@@ -74,7 +74,7 @@ export default function SplashScreen() {
         }
 
         .splash-tagline {
-          font-family: 'Inter', sans-serif;
+          font-family: var(--font-sans);
           font-size: clamp(0.9rem, 3.2vw, 1.1rem);
           font-weight: 800;
           letter-spacing: 0.01em;
@@ -85,7 +85,7 @@ export default function SplashScreen() {
         }
 
         .splash-sub {
-          font-family: 'Inter', sans-serif;
+          font-family: var(--font-sans);
           font-size: clamp(0.7rem, 2.4vw, 0.82rem);
           font-weight: 500;
           color: #1e293b;

@@ -123,7 +123,7 @@ export const sizePricesForApi = (list) => (list || [])
  * Wall template of the product, from the category's Customise Display.
  * value: template key ('' = plain photo); frames: number | ''
  */
-export function TemplatePicker({ categoryId, images, value, frames, onChange, useDefault = false }) {
+export function TemplatePicker({ categoryId, images, value, frames, onChange, useDefault = false, onDefaults }) {
   const [display, setDisplay] = useState(undefined); // undefined = loading, null = none
 
   useEffect(() => {
@@ -136,6 +136,9 @@ export function TemplatePicker({ categoryId, images, value, frames, onChange, us
         // new product: start with the category's default template
         const def = d?.config?.defaultTemplate;
         if (useDefault && def && !value && (d.config.templates || []).some(t => t.key === def)) onChange({ template: def, frames: '' });
+        // new product: the category's default sizes and prices (Customise Display → Wall templates)
+        const np = d?.config?.newProduct;
+        if (useDefault && onDefaults && Array.isArray(np?.sizePrices) && np.sizePrices.length > 0) onDefaults(np);
       })
       .catch(() => setDisplay(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps

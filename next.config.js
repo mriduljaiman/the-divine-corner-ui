@@ -6,6 +6,17 @@ const withPWA = require('next-pwa')({
   // the admin-only barcode decoder (1MB wasm) must not be precached on every visitor's phone
   publicExcludes: ['!noprecache/**/*', '!zxing/**/*'],
   runtimeCaching: [
+    // "View on your wall": table detector (wasm + model, ~8MB). Versioned URLs, so keep them
+    // once downloaded: the second time the camera view finds tables instantly.
+    {
+      urlPattern: /^https:\/\/(cdn\.jsdelivr\.net\/npm\/@mediapipe\/tasks-vision@|storage\.googleapis\.com\/mediapipe-models\/)/i,
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'wall-view-detector',
+        expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 60 },
+        cacheableResponse: { statuses: [200] },
+      },
+    },
     {
       urlPattern: /^https:\/\/res\.cloudinary\.com\/.*/i,
       handler: 'CacheFirst',

@@ -343,6 +343,10 @@ export function PopupTab({ cfg, patch }) {
 
 export function TemplatesTab({ cfg, setTop, sampleImages }) {
   const list = cfg.templates || [];
+  // previews: photos of a real product of this category, else the admin's preview photo
+  const previewImages = sampleImages?.length ? sampleImages : (cfg.previewImage ? [cfg.previewImage] : []);
+  const np = cfg.newProduct || { sizePrices: [] };
+  const setNp = (sizePrices) => setTop('newProduct', { ...np, sizePrices });
   const keys = new Set(list.map(t => t.key));
   const uniqueKey = (base) => {
     let k = slugKey(base);
@@ -350,7 +354,17 @@ export function TemplatesTab({ cfg, setTop, sampleImages }) {
     return k;
   };
   return (
+    <>
     <Section title="Wall templates" sub="Poster deewar pe kaisa dikhe. Har product me (Products → Edit → Wall look) ek template chuno; jinka template nahi hai unki photo seedhi dikhegi.">
+      {!sampleImages?.length && (
+        <div className="adm-hint" style={{ background: '#fff8e6', border: '1px solid #f3d48a', borderRadius: 10, padding: '10px 12px', color: '#6b4e00' }}>
+          Is category me abhi koi product (photo ke saath) nahi hai, isliye frames khaali dikh rahe hain.
+          Neeche &quot;Preview ke liye poster photo&quot; me ek poster daalo — sirf yahan preview ke liye. Customer ko har product ki apni photo frame me dikhegi.
+        </div>
+      )}
+      {!sampleImages?.length && (
+        <ImageField label="Preview ke liye poster photo (sirf admin)" hint="Website pe nahi dikhegi" value={cfg.previewImage || ''} onChange={v => setTop('previewImage', v)} />
+      )}
       <ListEditor items={list} onChange={v => setTop('templates', v)} max={30} canCopy
         makeNew={(from) => {
           const base = from || { name: 'New template', layout: 'hang', frames: 1, frameStyle: 'black', mat: true, wall: '#ece3d8', decor: true, wallImage: '', artMode: 'cycle', enabled: true };
@@ -360,8 +374,8 @@ export function TemplatesTab({ cfg, setTop, sampleImages }) {
         render={(t, up) => (
           <>
             <div style={{ gridRow: 'span 6' }}>
-              <PosterScene look={t} images={sampleImages} ratio={0.75} quality="card" />
-              <p className="adm-hint" style={{ marginTop: 6 }}>Preview — is category ke ek product ki photos se</p>
+              <PosterScene look={t} images={previewImages} ratio={0.75} quality="card" />
+              <p className="adm-hint" style={{ marginTop: 6 }}>{sampleImages?.length ? 'Preview — is category ke ek product ki photos se' : 'Preview — upar wali preview photo se'}</p>
             </div>
             <Text label="Name (admin me dikhega)" value={t.name} onChange={v => up({ name: v })} maxLength={40} />
             <Text label="Key" hint="Products isse jude hain — badloge to un products pe phir se chunna padega" value={t.key}
@@ -376,7 +390,7 @@ export function TemplatesTab({ cfg, setTop, sampleImages }) {
             <Color label="Wall colour" value={t.wall} onChange={v => up({ wall: v })} />
             <Color label="Sofa / decor colour" value={t.decorColor || '#8d6e5a'} onChange={v => up({ decorColor: v })} />
             <Toggle label="Furniture / decor dikhao" hint="Console, sofa, desk, plant…" checked={t.decor !== false} onChange={v => up({ decor: v })} />
-            <ImageField label="Apni room photo (optional)" hint="Wall colour ki jagah ye photo; decor chhup jayega" value={t.wallImage} onChange={v => up({ wallImage: v })} />
+            <ImageField label="Deewar / kamre ki photo — background (optional)" hint="Ye poster NAHI hai. Sirf khaali deewar ya kamre ki photo daalo — wall colour ki jagah lagegi aur poster uske upar frame me. Poster ki photo product me upload hoti hai." value={t.wallImage} onChange={v => up({ wallImage: v })} />
             <Select label="Frames me photos" value={t.artMode || 'cycle'} onChange={v => up({ artMode: v })}
               options={[{ value: 'cycle', label: 'Har frame me agli photo' }, { value: 'same', label: 'Sab frames me pehli photo' }]} />
             <Num label="Art ki chaudai % (optional)" hint="Khali = automatic" value={t.artWidth ?? ''} min={10} max={95} onChange={v => up({ artWidth: v === '' ? undefined : v })} />
@@ -389,6 +403,19 @@ export function TemplatesTab({ cfg, setTop, sampleImages }) {
         options={[{ value: '', label: '— Plain photo —' }, ...list.map(t => ({ value: t.key, label: t.name || t.key }))]} />
       {!keys.size && <p className="adm-hint">Koi template nahi hai — &quot;Add template&quot; dabao.</p>}
     </Section>
+    <Section title="Naye product ke default sizes & price" sub="Products → Add Product me is category ko chunte hi ye sizes aur price pehle se bhare milenge (product me badal sakte ho).">
+      <ListEditor items={np.sizePrices || []} onChange={setNp} max={10}
+        makeNew={() => ({ size: '', price: '', mrp: '' })} addLabel="Add size"
+        title={(x) => `${x.size || 'Size'}${x.price ? `  ·  ₹${x.price}` : ''}${x.mrp ? ` (MRP ₹${x.mrp})` : ''}`}
+        render={(x, up) => (
+          <>
+            <Text label="Size" hint="A4, A6, 12x18…" value={x.size} onChange={v => up({ size: v.toUpperCase().slice(0, 12) })} maxLength={12} />
+            <Num label="Price ₹" value={x.price} min={1} max={100000} onChange={v => up({ price: v })} />
+            <Num label="MRP ₹ (optional, kata hua)" value={x.mrp ?? ''} min={0} max={100000} onChange={v => up({ mrp: v })} />
+          </>
+        )} />
+    </Section>
+    </>
   );
 }
 
@@ -399,8 +426,15 @@ export function ProductTab({ cfg, patch }) {
   const pn = cfg.productNote;
   const tr = cfg.trust;
   const pp = cfg.productPage;
+  const lv = cfg.liveView || {};
   return (
     <>
+      <Section title="View on your wall (camera)" sub="Product page pe button: customer apne phone ke camera se poster apni deewar (ya table template ho to apni table) pe dekh sakta hai. Camera ki photo kahin upload nahi hoti.">
+        <Toggle label="Button dikhao" checked={lv.enabled !== false} onChange={v => patch('liveView', { enabled: v })} />
+        <Text label="Button text (deewar wale templates)" value={lv.wallText} onChange={v => patch('liveView', { wallText: v })} maxLength={40} />
+        <Text label="Button text (Stand on table template)" value={lv.tableText} onChange={v => patch('liveView', { tableText: v })} maxLength={40} />
+        <Text label="Table nahi mili to ye message" value={lv.tableHint} onChange={v => patch('liveView', { tableHint: v })} maxLength={120} />
+      </Section>
       <Section title="Product page">
         <Toggle label="Pehla size apne aap select ho" hint="Customer ko turant us size ka price dikhe" checked={pp.preselectFirstSize !== false} onChange={v => patch('productPage', { preselectFirstSize: v })} />
         <Toggle label="'You may also like' products dikhao" checked={pp.showRelated !== false} onChange={v => patch('productPage', { showRelated: v })} />

@@ -7,7 +7,7 @@ import {
   themeVars, PosterNav, BannerSlider, NoticeBar, OfferCards, TrustCards, ProductRail,
 } from './PosterBlocks';
 import { usePosterDisplay, useCategories } from './usePoster';
-import { withDefaults } from '../../utils/display';
+import { withDefaults, hasProducts } from '../../utils/display';
 import { categoryPath } from '../../utils/urls';
 import { productService } from '../../services/productService';
 import { cloudinaryPad } from '../../utils/cloudinary';
@@ -53,7 +53,7 @@ export default function PosterStore({ category, initialDisplay, categories: init
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  const subcats = categories.filter(c => String(c.parentId || '') === String(category.id));
+  const subcats = categories.filter(c => String(c.parentId || '') === String(category.id) && hasProducts(c));
 
   // Settings changed since the page was built: load the section products again
   const sectionsKey = (config.sections || []).filter(s => s.enabled !== false).map(sectionKey).join(',');

@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { categoryService } from '../services/categoryService';
 import { categoryPath } from '../utils/urls';
+import { openChat, warmChat } from './TawkTo';
 import {
   FiMenu, FiX, FiShoppingCart, FiUser, FiLogOut,
   FiSettings, FiSearch, FiChevronRight, FiMessageCircle,
@@ -74,7 +75,9 @@ const Header = () => {
             <button
               className="app-icon-btn"
               aria-label="Chat support"
-              onClick={() => globalThis.__openTawkChat?.()}
+              onClick={openChat}
+              onPointerEnter={warmChat}
+              onTouchStart={warmChat}
             >
               <FiMessageCircle size={21} />
             </button>

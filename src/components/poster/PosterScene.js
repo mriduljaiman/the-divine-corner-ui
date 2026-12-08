@@ -2,7 +2,7 @@
 // Pure CSS: no room photos needed. A template may also carry its own wall photo (wallImage).
 import { cloudinaryFill, cloudinaryWidth } from '../../utils/cloudinary';
 
-const POSTER_RATIO = 0.72; // width / height of an A-size print (incl. frame)
+export const POSTER_RATIO = 0.72; // width / height of an A-size print (incl. frame)
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
@@ -18,7 +18,7 @@ function gridFor(n) {
  * Positions of every piece in % of the scene (left/top/width; height follows the poster ratio).
  * ratio = scene width / height.
  */
-function layoutPieces(look, ratio) {
+export function layoutPieces(look, ratio) {
   const n = clamp(Number(look.frames) || 1, 1, 12);
   const hOf = (w) => (w * ratio) / POSTER_RATIO; // piece height in % of scene height
   const pieces = [];

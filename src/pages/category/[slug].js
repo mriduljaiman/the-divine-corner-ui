@@ -3,7 +3,7 @@ import Seo from '../../components/Seo';
 import ProductCard from '../../components/ProductCard';
 import { SEO_PAGES } from '../../config/seoPages';
 import { SHOP } from '../../config/shop';
-import { serverGet, publicProduct } from '../../utils/serverApi';
+import { serverGet, cardProduct } from '../../utils/serverApi';
 import { slugify, productPath } from '../../utils/urls';
 import PosterStore, { sectionQuery, sectionKey, pickSectionProducts } from '../../components/poster/PosterStore';
 
@@ -119,15 +119,15 @@ export async function getStaticProps({ params }) {
     ]);
     const sectionProducts = {};
     sections.forEach((s, i) => {
-      sectionProducts[sectionKey(s)] = pickSectionProducts(s, (sectionRes[i].data?.content || []).map(publicProduct));
+      sectionProducts[sectionKey(s)] = pickSectionProducts(s, (sectionRes[i].data?.content || []).map(cardProduct));
     });
     return {
       props: {
         category: cat,
         posterDisplay: disp.data,
-        categories: res.data.map(c => ({ id: c.id, name: c.name, parentId: c.parentId || null, imageUrl: c.imageUrl || null, icon: c.icon || null, sortOrder: c.sortOrder ?? null })),
+        categories: res.data.map(c => ({ id: c.id, name: c.name, parentId: c.parentId || null, imageUrl: c.imageUrl || null, icon: c.icon || null, sortOrder: c.sortOrder ?? null, productCount: c.productCount ?? null })),
         sectionProducts,
-        products: (grid.data?.content || []).map(publicProduct),
+        products: (grid.data?.content || []).map(cardProduct),
         total: grid.data?.totalElements || 0,
       },
       revalidate: 120,
@@ -135,7 +135,7 @@ export async function getStaticProps({ params }) {
   }
 
   const list = await serverGet(`/products/search?categoryId=${category.id}&size=${MAX_PRODUCTS}`);
-  const products = (list.data?.content || []).filter(p => p.active !== false).map(publicProduct);
+  const products = (list.data?.content || []).filter(p => p.active !== false).map(cardProduct);
   const guides = SEO_PAGES.filter(p => p.match.categories.some(n => n.toLowerCase() === category.name.toLowerCase()));
 
   return {

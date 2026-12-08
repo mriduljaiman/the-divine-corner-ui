@@ -163,6 +163,22 @@ export function defaultDisplay(categoryName = 'Posters') {
       { key: 'shelf-lean', name: 'Lean on shelf', layout: 'shelf', frames: 2, frameStyle: 'black', mat: true, wall: '#e6ece6', decor: true, wallImage: '', artMode: 'cycle', enabled: true },
     ],
     defaultTemplate: '',
+    // admin only: poster photo for the template previews when the category has no products yet
+    previewImage: '',
+    // new product form: sizes and prices filled in for this category (admin can change them)
+    newProduct: {
+      sizePrices: [
+        { size: 'A4', price: 69, mrp: 149 },
+        { size: 'A6', price: 45, mrp: '' },
+      ],
+    },
+    // product page: "View on your wall" with the phone camera
+    liveView: {
+      enabled: true,
+      wallText: 'View on your wall',
+      tableText: 'View on your table',
+      tableHint: 'No table in view. Move closer to a table and point your camera at it.',
+    },
     sizeChart: {
       enabled: true,
       image: '',
@@ -195,7 +211,7 @@ export function withDefaults(config, categoryName) {
   const base = defaultDisplay(categoryName);
   if (!config || typeof config !== 'object') return base;
   const out = { ...base, ...config };
-  for (const k of ['theme', 'marquee', 'nav', 'banners', 'notice', 'offers', 'offerCards', 'popup', 'sizeChart', 'productNote', 'trust', 'productPage']) {
+  for (const k of ['theme', 'marquee', 'nav', 'banners', 'notice', 'offers', 'offerCards', 'popup', 'sizeChart', 'productNote', 'trust', 'productPage', 'newProduct', 'liveView']) {
     out[k] = { ...base[k], ...(config[k] || {}) };
   }
   if (!Array.isArray(out.sections)) out.sections = [];
@@ -233,6 +249,9 @@ export function displayFor(displays, categoryId) {
   if (hits.length === 0) return null;
   return hits.sort((a, b) => (a.treeIds?.length || 0) - (b.treeIds?.length || 0))[0];
 }
+
+/** Sub categories without any product stay out of menus and tiles (older API: no count → shown). */
+export const hasProducts = (c) => c?.productCount == null || Number(c.productCount) > 0;
 
 /** Only site links and https links are rendered (settings are typed by hand). */
 export function safeHref(href) {

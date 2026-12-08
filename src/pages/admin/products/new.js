@@ -405,6 +405,20 @@ export default function NewProduct() {
             frames={formData.displayFrames}
             onChange={({ template, frames }) => setFormData(prev => ({ ...prev, displayTemplate: template, displayFrames: frames }))}
             useDefault
+            onDefaults={(np) => setFormData(prev => {
+              if ((prev.sizes || []).length > 0) return prev; // the admin already picked sizes
+              const list = np.sizePrices.filter(s => s.size && Number(s.price) > 0);
+              if (list.length === 0) return prev;
+              const first = list[0];
+              return {
+                ...prev,
+                sizes: list.map(s => s.size),
+                sizePrices: list.map(s => ({ size: s.size, price: String(s.price), mrp: s.mrp ? String(s.mrp) : '' })),
+                // base price follows the first size, so cards and old screens show the same price
+                price: prev.price || String(first.mrp || first.price),
+                discountPrice: prev.discountPrice || (first.mrp ? String(first.price) : ''),
+              };
+            })}
           />
 
           {/* Additional Options */}

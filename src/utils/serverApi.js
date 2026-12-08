@@ -27,3 +27,21 @@ export async function serverGet(path, { timeoutMs = 8000 } = {}) {
 
 // Strip what a public page must never embed (purchase price is admin-only anyway)
 export const publicProduct = ({ purchasingPrice, reorderPoint, minStockLevel, lowStock, ...p }) => p;
+
+/**
+ * Only what a product card needs. Listing pages embed their products in the HTML, so every
+ * dropped field (description, SKU, barcode, variants…) makes the page smaller and faster.
+ */
+export const cardProduct = (p) => ({
+  id: p.id,
+  name: p.name,
+  price: p.price ?? null,
+  discountPrice: p.discountPrice ?? null,
+  stockQuantity: p.stockQuantity ?? null,
+  images: (p.images || []).slice(0, 2),
+  sizes: p.sizes || [],
+  sizePrices: p.sizePrices || [],
+  display: p.display || null,
+  featured: !!p.featured,
+  category: p.category ? { id: p.category.id, name: p.category.name, parentId: p.category.parentId || null } : null,
+});

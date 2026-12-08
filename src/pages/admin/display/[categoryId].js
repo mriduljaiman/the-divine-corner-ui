@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { FiSave, FiExternalLink, FiArrowLeft, FiTrash2, FiRotateCcw } from 'react-icons/fi';
+import { FiSave, FiExternalLink, FiArrowLeft, FiTrash2, FiRotateCcw, FiZap } from 'react-icons/fi';
+import QuickSetup from '../../../components/admin/display/QuickSetup';
 import { adminLayout } from '../../../components/admin/AdminLayout';
 import { adminService } from '../../../services/adminService';
 import { categoryTree } from '../../../components/admin/ParentCategoryField';
@@ -44,6 +45,7 @@ export default function DisplayEditor() {
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState('theme');
   const [sampleImages, setSampleImages] = useState([]);
+  const [setupOpen, setSetupOpen] = useState(false);
 
   useEffect(() => {
     if (!categoryId) return;
@@ -90,12 +92,14 @@ export default function DisplayEditor() {
   }, [cats, category]);
 
   if (!cfg || !category) return <div className="adm-skel" style={{ height: 400 }} />;
+  const cfgState = cfg;
 
   const patch = (key, p) => setCfg(prev => ({ ...prev, [key]: { ...prev[key], ...p } }));
   const setTop = (key, value) => setCfg(prev => ({ ...prev, [key]: value }));
   const display = { categoryId: category.id, categoryName: category.name };
 
-  const save = async () => {
+  const save = async (override) => {
+    const cfg = override && override.templates ? override : cfgState; // eslint-disable-line no-shadow
     // simple checks the server also makes
     const keys = cfg.templates.map(t => t.key);
     if (keys.some(k => !/^[a-z0-9][a-z0-9_-]{0,39}$/.test(k || ''))) { setTab('templates'); showToast.error('Template key me sirf chhote letters, number, - aur _'); return; }
@@ -103,10 +107,11 @@ export default function DisplayEditor() {
     if ((cfg.offers.tiers || []).some(t => !(t.buy >= 1) || !(t.get >= 1))) { setTab('offers'); showToast.error('Har offer me Buy aur Get 1 ya zyada hona chahiye'); return; }
     setSaving(true);
     try {
-      const { data } = await adminService.saveDisplay(category.id, enabled, cfg);
+      const { data } = await adminService.saveDisplay(category.id, override ? true : enabled, cfg);
       const next = withIds(withDefaults(data.config, category.name));
       setCfg(next);
       setSaved(JSON.stringify({ e: !!data.enabled, c: next }));
+      setEnabled(!!data.enabled);
       setIsNew(false);
       forgetDisplays();
       showToast.success('Saved — website pe 1–2 minute me dikhega');
@@ -147,6 +152,7 @@ export default function DisplayEditor() {
         </div>
         <div className="adm-actions">
           <a href={categoryPath(category)} target="_blank" rel="noreferrer" className="adm-btn"><FiExternalLink /> View page</a>
+          <button type="button" className="adm-btn primary" onClick={() => setSetupOpen(true)}><FiZap /> One-click setup</button>
           <button type="button" className="adm-btn ghost" onClick={reset}><FiRotateCcw /> Defaults</button>
           {!isNew && <button type="button" className="adm-btn danger" onClick={remove}><FiTrash2 /></button>}
         </div>
@@ -160,6 +166,17 @@ export default function DisplayEditor() {
         </div>
       </div>
 
+      {setupOpen && (
+        <QuickSetup cfg={cfg} category={category} categories={cats}
+          onClose={() => setSetupOpen(false)}
+          onApply={async (next) => {
+            setCfg(next);
+            await save(next);
+            // the new sub categories show up in the Nav / Offers tabs
+            adminService.allCategories().then(c => setCats(c.data.content || [])).catch(() => {});
+          }} />
+      )}
+
       {tab === 'theme' && <ThemeTab {...props} />}
       {tab === 'bar' && <BarTab {...props} />}
       {tab === 'nav' && <NavTab {...props} />}
@@ -172,7 +189,7 @@ export default function DisplayEditor() {
 
       <div className={`dx-save ${dirty || isNew ? 'show' : ''}`}>
         <span>{isNew ? 'Naya design abhi save nahi hua' : dirty ? 'Changes save nahi hue' : 'Saved'}</span>
-        <button type="button" className="adm-btn primary" onClick={save} disabled={saving || (!dirty && !isNew)}>
+        <button type="button" className="adm-btn primary" onClick={() => save()} disabled={saving || (!dirty && !isNew)}>
           <FiSave /> {saving ? 'Saving…' : 'Save'}
         </button>
       </div>

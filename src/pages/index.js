@@ -8,7 +8,7 @@ import PromoPopup from '../components/poster/PromoPopup';
 import { productService } from '../services/productService';
 import { categoryService } from '../services/categoryService';
 import { categoryPath } from '../utils/urls';
-import { serverGet, publicProduct } from '../utils/serverApi';
+import { serverGet, cardProduct } from '../utils/serverApi';
 import { SHOP_PAGES, FESTIVAL_PAGES } from '../config/seoPages';
 
 const TRUST = [
@@ -265,8 +265,8 @@ export async function getStaticProps() {
   return {
     props: {
       initial: ok ? {
-        products: (all.data.content || []).map(publicProduct),
-        featured: (feat.data || []).slice(0, 10).map(publicProduct),
+        products: (all.data.content || []).map(cardProduct),
+        featured: (feat.data || []).slice(0, 10).map(cardProduct),
         categories: cats.data || [],
       } : null,
     },

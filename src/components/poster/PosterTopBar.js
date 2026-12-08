@@ -1,5 +1,5 @@
 // Running offer bar above the site header, only on pages of a category with Customise Display.
-import { OfferBar } from './PosterBlocks';
+import { OfferBar } from './OfferBar';
 import { usePosterDisplay } from './usePoster';
 
 export default function PosterTopBar({ initial, categoryId, productPage }) {
