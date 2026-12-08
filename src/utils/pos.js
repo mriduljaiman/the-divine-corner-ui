@@ -56,6 +56,25 @@ export function billTotals(lines) {
   return { total, mrpTotal, qty, savings: Math.max(0, mrpTotal - total), profit: costKnown ? total - cost : null };
 }
 
+/**
+ * How a saved bill is shown to the customer: each item at its full price (MRP, or the price typed
+ * if that was higher), then the whole bargain as one "Discount" line — not spread into item rates.
+ * The bill stores the bargain spread over the items (for profit), so it is added back here.
+ */
+export function billView(bill) {
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const items = (bill.items || []).map(i => {
+    const charged = Number(i.subtotal || 0) + Number(i.pointsDiscount || 0);   // before points
+    const full = Number(i.mrp || 0) * i.quantity;
+    const amount = r2(Math.max(full, charged));
+    return { ...i, rate: r2(amount / i.quantity), amount };
+  });
+  const gross = r2(items.reduce((t, i) => t + i.amount, 0));
+  const pointsOff = Number(bill.loyaltyRedeemedValue || 0);
+  const discount = Math.max(0, r2(gross - Number(bill.total || 0) - pointsOff));
+  return { items, gross, discount, pointsOff };
+}
+
 // ------------------------------------------------------------------ draft persistence
 
 export function loadDraft() {
@@ -103,15 +122,17 @@ export function beep(ok = true) {
 // ------------------------------------------------------------------ sharing
 
 export function whatsappText(bill, siteUrl, rules) {
+  const view = billView(bill);
   const lines = [
     '*The Divine Corner* 🙏',
     `Bill: ${bill.billNumber}`,
     `Date: ${fmtDate(bill.billDate, true)}`,
     bill.customerName ? `Customer: ${bill.customerName}` : null,
     '',
-    ...bill.items.map(i => `• ${i.productName} × ${i.quantity} @ ${inr(i.unitPrice)} = ${inr(i.subtotal)}`),
+    ...view.items.map(i => `• ${i.productName} × ${i.quantity} @ ${inr(i.rate)} = ${inr(i.amount)}`),
     '',
-    Number(bill.discount) > 0 ? `You saved: ${inr(bill.discount)}` : null,
+    view.discount > 0 ? `Total: ${inr(view.gross)}` : null,
+    view.discount > 0 ? `Discount: − ${inr(view.discount)}` : null,
     bill.loyaltyPointsRedeemed > 0 ? `Points used: ${bill.loyaltyPointsRedeemed} (${inr(bill.loyaltyRedeemedValue)} off)` : null,
     `*Total: ${inr(bill.total)}*`,
     `Paid: ${inr(bill.amountPaid)}`,

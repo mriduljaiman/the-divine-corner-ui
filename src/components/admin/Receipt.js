@@ -1,11 +1,10 @@
 import { inr, fmtDate } from '../../utils/format';
+import { billView } from '../../utils/pos';
 
 /** Printable bill (works on 80mm thermal paper and on A4). */
 export default function Receipt({ bill, site }) {
   if (!bill) return null;
-  const pointsOff = Number(bill.loyaltyRedeemedValue || 0);
-  const bargain = Math.round((Number(bill.discount || 0) - pointsOff) * 100) / 100;
-  const saved = Number(bill.discount) > 0;
+  const { items, gross, discount, pointsOff } = billView(bill);
   const hasPoints = bill.loyaltyPointsEarned > 0 || bill.loyaltyPointsRedeemed > 0 || bill.loyaltyGiftPoints > 0;
   return (
     <div className="dc-receipt">
@@ -27,22 +26,19 @@ export default function Receipt({ bill, site }) {
           <tr><th>Item</th><th className="n">Qty</th><th className="n">Rate</th><th className="n">Amt</th></tr>
         </thead>
         <tbody>
-          {bill.items.map((i, idx) => (
+          {items.map((i, idx) => (
             <tr key={idx}>
-              <td>
-                {i.productName}
-                {Number(i.mrp) > Number(i.unitPrice) && <div className="r-mrp">MRP {inr(i.mrp)}</div>}
-              </td>
+              <td>{i.productName}</td>
               <td className="n">{i.quantity}</td>
-              <td className="n">{inr(i.unitPrice)}</td>
-              <td className="n">{inr(i.subtotal)}</td>
+              <td className="n">{inr(i.rate)}</td>
+              <td className="n">{inr(i.amount)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <div className="r-rule" />
-      {saved && <div className="r-line"><span>MRP total</span><span>{inr(bill.subtotal)}</span></div>}
-      {bargain > 0 && <div className="r-line"><span>You saved</span><span>− {inr(bargain)}</span></div>}
+      {(discount > 0 || pointsOff > 0) && <div className="r-line"><span>Total</span><span>{inr(gross)}</span></div>}
+      {discount > 0 && <div className="r-line"><span>Discount</span><span>− {inr(discount)}</span></div>}
       {pointsOff > 0 && <div className="r-line"><span>Points used ({bill.loyaltyPointsRedeemed})</span><span>− {inr(pointsOff, { decimals: true })}</span></div>}
       <div className="r-line r-total"><span>TOTAL ({bill.totalQuantity} items)</span><span>{inr(bill.total)}</span></div>
       <div className="r-line"><span>Paid ({bill.paymentMethod})</span><span>{inr(bill.amountPaid)}</span></div>
@@ -78,7 +74,6 @@ export default function Receipt({ bill, site }) {
         .r-items th { text-align: left; font-size: 11px; color: #555; font-weight: 600; padding-bottom: 4px; }
         .r-items td { padding: 3px 0; vertical-align: top; }
         .r-items .n { text-align: right; white-space: nowrap; padding-left: 6px; }
-        .r-mrp { font-size: 10.5px; color: #777; text-decoration: line-through; }
         .r-line { display: flex; justify-content: space-between; padding: 2px 0; }
         .r-total { font-weight: 800; font-size: 14px; border-top: 1px solid #111; margin-top: 4px; padding-top: 6px; }
         .r-due { font-weight: 800; }

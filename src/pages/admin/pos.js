@@ -20,7 +20,7 @@ import { pointsFor, pointsValue, pointsCovering, fmtPoints, getLoyaltyRules, get
 
 const METHODS = [['CASH', 'Cash'], ['UPI', 'UPI'], ['CARD', 'Card']];
 const emptyCustomer = () => ({
-  phone: '', name: '', notes: '', method: 'CASH', paid: '', fullPaid: true, dueDate: '', finalPrice: '', shortfall: '',
+  phone: '', name: '', notes: '', method: 'CASH', paid: '', fullPaid: true, dueDate: '', finalPrice: '', shortfall: '', billDate: '',
   usePoints: false, redeemPoints: '', gifts: [],
 });
 const emptyManual = () => ({ name: '', qty: '1', price: '' });
@@ -76,13 +76,16 @@ export default function PosPage() {
       const old = {};
       const ls = b.items.map((i, idx) => {
         const before = Number(i.subtotal) + Number(i.pointsDiscount || 0);   // price before points were used
-        const unit = Math.round((before / i.quantity) * 100) / 100;
+        // full price again (MRP or the higher typed price); the bargain comes back as "final price" below
+        const unit = Math.round((Math.max(Number(i.mrp || 0) * i.quantity, before) / i.quantity) * 100) / 100;
         if (i.productId) old[i.productId] = (old[i.productId] || 0) + i.quantity;
         return i.productId
           ? { productId: i.productId, name: i.productName, sku: i.productSku, mrp: Number(i.mrp), cost: i.costPrice != null ? Number(i.costPrice) : null, stock: 9999, unitPrice: unit, qty: i.quantity }
           : { productId: `m-${idx}-${b.id.slice(0, 6)}`, manual: true, name: i.productName, sku: null, mrp: unit, cost: null, stock: 9999, unitPrice: unit, qty: i.quantity };
       });
       editOldRef.current = old;
+      const fullTotal = Math.round(ls.reduce((t, l) => t + l.unitPrice * l.qty, 0) * 100) / 100;
+      const beforePoints = Math.round((Number(b.total) + Number(b.loyaltyRedeemedValue || 0)) * 100) / 100;
       const methodOk = ['CASH', 'UPI', 'CARD'].includes(b.paymentMethod);
       const later = (b.payments || []).filter(x => x.paymentMethod !== 'WRITE_OFF').reduce((t, x) => t + Number(x.amount), 0);
       const writtenOff = Number(b.writtenOff || 0);
@@ -99,6 +102,8 @@ export default function PosPage() {
         usePoints: b.loyaltyPointsRedeemed > 0,
         gifts: b.loyaltyGiftIds || [],
         redeemPoints: b.loyaltyPointsRedeemed > 0 ? String(b.loyaltyPointsRedeemed) : '',
+        finalPrice: fullTotal - beforePoints > 0.004 ? String(beforePoints) : '',
+        billDate: (b.billDate || '').slice(0, 10),
       });
       setEditing({ ...b, already: Math.round((later + writtenOff) * 100) / 100 });
       setHydrated(true);
@@ -346,6 +351,7 @@ export default function PosPage() {
     paid: !customer.fullPaid && (customer.paid === '' || Number(customer.paid) < 0 || Number(customer.paid) > r2(afterPoints - already))
       ? `Received amount must be between ₹0 and ${inr(r2(afterPoints - already))}` : '',
     already: already > 0 && afterPoints < already ? `${inr(already)} was already received later on this bill — total can't be less` : '',
+    billDate: customer.billDate && customer.billDate > todayIso() ? 'Bill date cannot be in the future' : '',
     shortfall: gap > 0 && !customer.shortfall ? `₹${gap} kam mila — choose: bargain discount or udhaar (due)` : '',
   };
   const invalid = Object.values(errors).some(Boolean);
@@ -365,6 +371,7 @@ export default function PosPage() {
         giftIds: canRedeem && chosenGifts.length ? chosenGifts.map(g => g.id) : null,
         notes: customer.notes.trim() || null,
         dueDate: due > 0 && customer.dueDate ? customer.dueDate : null,
+        billDate: customer.billDate || null,
         items: lines.map(l => (l.manual
           ? { productId: null, name: l.name.trim(), quantity: l.qty, unitPrice: Number(l.unitPrice) }
           : { productId: l.productId, quantity: l.qty, unitPrice: Number(l.unitPrice) })),
@@ -740,6 +747,14 @@ export default function PosPage() {
               </div>
             </>
           )}
+
+          <div className="adm-field" style={{ marginTop: 12 }}>
+            <label className="adm-label" htmlFor="pos-bill-date">Bill date</label>
+            <input id="pos-bill-date" className={`adm-input ${touched && errors.billDate ? 'invalid' : ''}`} type="date" max={todayIso()}
+              value={customer.billDate || todayIso()} onChange={e => setCustomer(c => ({ ...c, billDate: e.target.value }))} />
+            {customer.billDate && customer.billDate < todayIso() && <span className="adm-card-sub">Purani date ka bill (back-dated entry)</span>}
+            {touched && errors.billDate && <span className="adm-error-text">{errors.billDate}</span>}
+          </div>
 
           <div className="adm-field" style={{ marginTop: 12 }}>
             <label className="adm-label" htmlFor="pos-notes">Notes</label>
