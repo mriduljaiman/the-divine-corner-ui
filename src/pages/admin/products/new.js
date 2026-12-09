@@ -8,7 +8,7 @@ import { showToast } from '../../../utils/toast';
 import { FiPlus, FiSave, FiX, FiStar } from 'react-icons/fi';
 import { adminLayout } from '../../../components/admin/AdminLayout';
 import { SizeEditor, TemplatePicker, sizePricesForApi } from '../../../components/admin/PosterFields';
-import { categoryTree } from '../../../components/admin/ParentCategoryField';
+import CategoryPicker from '../../../components/admin/CategoryPicker';
 
 export default function NewProduct() {
   const router = useRouter();
@@ -219,22 +219,11 @@ export default function NewProduct() {
               />
             </div>
 
-            <div className="form-group">
-              <label>Category *</label>
-              <select
-                name="categoryId"
-                value={formData.categoryId}
-                onChange={handleChange}
-                required
-              >
-                <option value="">Select a category</option>
-                {categoryTree(categories).map(category => (
-                  <option key={category.id} value={category.id}>
-                    {'   '.repeat(category.depth)}{category.depth ? '└ ' : ''}{category.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <CategoryPicker
+              categories={categories}
+              value={formData.categoryId}
+              onChange={(v) => handleChange({ target: { name: 'categoryId', value: v, type: 'select' } })}
+            />
 
             <div className="form-row">
               <div className="form-group">

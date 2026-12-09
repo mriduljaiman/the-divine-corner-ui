@@ -147,6 +147,7 @@ const lookEntry = (t) => ({
 export function TemplatePicker({
   categoryId, images, value, frames, onChange, useDefault = false, onDefaults,
   multiple = false, selection = [], onSelection, frameImages = [], onFrameImages, onStock,
+  existing = false, // edit form: the first look stays on this product, the others become new products
 }) {
   const [display, setDisplay] = useState(undefined); // undefined = loading, null = none
 
@@ -158,6 +159,14 @@ export function TemplatePicker({
         const d = r.data?.config ? r.data : null;
         setDisplay(d);
         onStock?.(stockRule(d));
+        // looks loaded with the product carry only the key: add name / frame info from the template
+        const all = (d?.config?.templates || []);
+        if (multiple && selection.some(x => !x.name && all.some(t => t.key === x.template))) {
+          onSelection?.(selection.map(x => {
+            const t = all.find(tt => tt.key === x.template);
+            return t && !x.name ? { ...lookEntry(t), frames: x.frames } : x;
+          }));
+        }
         // new product: start with the category's default template
         const def = d?.config?.defaultTemplate;
         const hasDef = def && (d.config.templates || []).some(t => t.key === def && t.enabled !== false);
@@ -211,7 +220,8 @@ export function TemplatePicker({
       <h3 style={{ marginBottom: '0.25rem', color: 'var(--gray-800)' }}>Wall look (poster template)</h3>
       <p style={{ fontSize: '0.85rem', color: 'var(--gray-500)', marginBottom: '1rem' }}>
         Customer ko poster deewar pe kaisa dikhega. &quot;Plain photo&quot; chuna to photo seedhi dikhegi.
-        {multiple && <><br /><b>Ek se zyada look chuno</b> to har look ka alag product banega (alag SKU), aur product page pe sab ek saath &quot;Look&quot; me dikhenge.</>}
+        {multiple && !existing && <><br /><b>Ek se zyada look chuno</b> to har look ka alag product banega (alag SKU), aur product page pe sab ek saath &quot;Look&quot; me dikhenge.</>}
+        {multiple && existing && <><br /><b>Ek se zyada look chuno</b> to pehla look isi product pe rahega, baaki har look ka naya product banega (same photos, alag SKU) — photo dobara upload nahi karni.</>}
       </p>
       {!categoryId ? <p style={{ color: 'var(--gray-500)' }}>Pehle category chuno.</p>
         : display === undefined ? <p style={{ color: 'var(--gray-500)' }}>Loading templates…</p>
@@ -250,7 +260,9 @@ export function TemplatePicker({
               ))}
               {multiple && picked.length > 1 && (
                 <p style={{ marginTop: 10, fontSize: '0.85rem', color: 'var(--primary)', fontWeight: 600 }}>
-                  {picked.length} products banenge: {picked.map(x => tplOf(x.template)?.name || x.template).join(' · ')}
+                  {existing
+                    ? <>Ye product: {tplOf(picked[0].template)?.name || picked[0].template} · {picked.length - 1} naye products banenge: {picked.slice(1).map(x => tplOf(x.template)?.name || x.template).join(' · ')}</>
+                    : <>{picked.length} products banenge: {picked.map(x => tplOf(x.template)?.name || x.template).join(' · ')}</>}
                 </p>
               )}
               {multiPicked.map(x => {

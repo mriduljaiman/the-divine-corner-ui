@@ -8,7 +8,7 @@ import { showToast } from '../../../utils/toast';
 import { FiSave, FiX, FiStar, FiPlus } from 'react-icons/fi';
 import { adminLayout } from '../../../components/admin/AdminLayout';
 import { SizeEditor, TemplatePicker, sizePricesForApi } from '../../../components/admin/PosterFields';
-import { categoryTree } from '../../../components/admin/ParentCategoryField';
+import CategoryPicker from '../../../components/admin/CategoryPicker';
 
 export default function EditProduct() {
   const router = useRouter();
@@ -32,8 +32,7 @@ export default function EditProduct() {
     variantGroupId: '',
     sizes: [],
     sizePrices: [],
-    displayTemplate: '',
-    displayFrames: '',
+    looks: [],          // wall looks: the first stays on this product, every extra one becomes a new product
     frameImages: [],
     featured: false,
     images: []
@@ -68,8 +67,7 @@ export default function EditProduct() {
         variantGroupId: p.variantGroupId || '',
         sizes: p.sizes || [],
         sizePrices: (p.sizePrices || []).map(sp => ({ size: sp.size, price: sp.price ?? '', mrp: sp.mrp ?? '' })),
-        displayTemplate: p.displayTemplate || '',
-        displayFrames: p.displayFrames || '',
+        looks: p.displayTemplate ? [{ template: p.displayTemplate, frames: p.displayFrames || '' }] : [],
         frameImages: p.frameImages || [],
         featured: p.featured || false,
         images: p.images || []
@@ -144,25 +142,74 @@ export default function EditProduct() {
     e.preventDefault();
     setError('');
     setSaving(true);
+    const { looks, frameImages, ...rest } = formData;
+    const list = looks.length ? looks : [{ template: '', frames: '' }];
+    const many = list.length > 1;
+    const lookName = (look) => look.name || look.template;
+    const framesOf = (look) => (look.frames ? parseInt(look.frames, 10) : 0);
+    const photosFor = (look) => {
+      if (!look.template) return [];
+      if (look.multi === undefined) return frameImages.filter(Boolean); // template not loaded: keep as is
+      const n = look.multi ? Math.max(1, Math.min(12, framesOf(look) || look.tplFrames || 1)) : 1;
+      return frameImages.filter(Boolean).slice(0, n - 1);
+    };
+    // several looks = variants of each other (same group), each its own product and SKU
+    const group = many ? (rest.variantGroupId.trim() || `look-${Date.now().toString(36)}`) : rest.variantGroupId;
+    const created = [];
     try {
-      const productData = {
-        ...formData,
+      const base = {
+        ...rest,
         purchasingPrice: formData.purchasingPrice !== '' ? parseFloat(formData.purchasingPrice) : null,
         price: parseFloat(formData.price),
         discountPrice: formData.discountPrice !== '' ? parseFloat(formData.discountPrice) : null,
+        sizePrices: sizePricesForApi(formData.sizePrices),
+        variantGroupId: group,
+      };
+      const first = list[0];
+      await productService.updateProduct(id, {
+        ...base,
+        color: many ? lookName(first) : formData.color,
         // made to order: stock is not counted, leave the stored number alone
         stockQuantity: madeToOrder ? undefined : parseInt(formData.stockQuantity, 10),
-        frameImages: (formData.frameImages || []).filter(Boolean),
-        sizePrices: sizePricesForApi(formData.sizePrices),
-        displayTemplate: formData.displayTemplate || '',
+        displayTemplate: first.template || '',
         // 0 tells the server "use the template default"
-        displayFrames: formData.displayFrames ? parseInt(formData.displayFrames, 10) : 0,
-      };
-      await productService.updateProduct(id, productData);
-      showToast.success('Product updated successfully!');
+        displayFrames: framesOf(first),
+        frameImages: photosFor(first),
+      });
+
+      // extra looks: new products with the same photos, details and prices
+      const suffix = ` – ${lookName(first)}`;
+      const baseName = many && rest.name.trim().endsWith(suffix) ? rest.name.trim().slice(0, -suffix.length) : rest.name.trim();
+      const baseSku = rest.sku.trim();
+      for (let i = 1; i < list.length; i++) {
+        const look = list[i];
+        const sku = baseSku ? `${baseSku}-${i + 1}` : '';
+        const data = {
+          ...base,
+          name: `${baseName} – ${lookName(look)}`,
+          color: lookName(look),
+          sku,
+          stockQuantity: 0, // new product: stock starts at 0 (made-to-order categories don't count it)
+          displayTemplate: look.template || '',
+          displayFrames: framesOf(look) || null,
+          frameImages: photosFor(look),
+        };
+        try {
+          created.push((await productService.createProduct(data)).data);
+        } catch (err) {
+          // taken SKU (e.g. made earlier): let the server pick a free one
+          if (sku && /SKU/i.test(err.response?.data?.message || '')) {
+            created.push((await productService.createProduct({ ...data, sku: '' })).data);
+          } else throw err;
+        }
+      }
+      showToast.success(created.length
+        ? `Product updated + ${created.length} naye products: ${created.map(p => p.sku).join(', ')}`
+        : 'Product updated successfully!');
       router.push('/admin/products');
     } catch (err) {
-      const message = err.response?.data?.message || 'Failed to update product';
+      const done = created.length ? ` (${created.length} naye ban chuke: ${created.map(p => p.sku).join(', ')})` : '';
+      const message = (err.response?.data?.message || 'Failed to update product') + done;
       setError(message);
       showToast.error(message);
     } finally {
@@ -215,15 +262,11 @@ export default function EditProduct() {
               <textarea name="description" value={formData.description} onChange={handleChange} rows="4" placeholder="e.g. Brass diya for daily puja, 3 inch, pack of 2. Good for Diwali gifting. (Helps Google search)" />
             </div>
 
-            <div className="form-group">
-              <label>Category *</label>
-              <select name="categoryId" value={formData.categoryId} onChange={handleChange} required>
-                <option value="">Select a category</option>
-                {categoryTree(categories).map(c => (
-                  <option key={c.id} value={c.id}>{'   '.repeat(c.depth)}{c.depth ? '└ ' : ''}{c.name}</option>
-                ))}
-              </select>
-            </div>
+            <CategoryPicker
+              categories={categories}
+              value={formData.categoryId}
+              onChange={(v) => handleChange({ target: { name: 'categoryId', value: v, type: 'select' } })}
+            />
 
             <div className="form-row">
               <div className="form-group">
@@ -337,9 +380,10 @@ export default function EditProduct() {
           <TemplatePicker
             categoryId={formData.categoryId}
             images={formData.images}
-            value={formData.displayTemplate}
-            frames={formData.displayFrames}
-            onChange={({ template, frames }) => setFormData(prev => ({ ...prev, displayTemplate: template, displayFrames: frames }))}
+            multiple
+            existing
+            selection={formData.looks}
+            onSelection={(looks) => setFormData(prev => ({ ...prev, looks }))}
             frameImages={formData.frameImages}
             onFrameImages={(frameImages) => setFormData(prev => ({ ...prev, frameImages }))}
             onStock={setMadeToOrder}
