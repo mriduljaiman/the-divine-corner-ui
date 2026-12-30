@@ -17,11 +17,13 @@ const TABS = [
   ['all', 'All'],
   ['UPCOMING', 'Upcoming'],
   ['NO_DATE', 'No date'],
+  ['ADVANCE', 'Advance jama'],
 ];
 
 export default function DuesPage() {
   const router = useRouter();
   const [dues, setDues] = useState(null);
+  const [advances, setAdvances] = useState([]);         // customers whose money we hold
   const [tab, setTab] = useState('remind');
   const [q, setQ] = useState('');
   const [entryOpen, setEntryOpen] = useState(false);
@@ -29,7 +31,10 @@ export default function DuesPage() {
   const load = () => adminService.dues()
     .then(r => setDues(r.data))
     .catch(err => { setDues([]); showToast.error(apiError(err)); });
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    adminService.advances().then(r => setAdvances(r.data || [])).catch(() => {});
+  }, []);
 
   // old links like /admin/dues?phone=98... go straight to the customer's khata
   useEffect(() => {
@@ -60,6 +65,11 @@ export default function DuesPage() {
     if (t) list = list.filter(d => d.customerPhone.includes(t) || (d.customerName || '').toLowerCase().includes(t));
     return list;
   }, [dues, tab, q]);
+
+  const advanceRows = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return advances.filter(a => !t || a.customerPhone.includes(t) || (a.customerName || '').toLowerCase().includes(t));
+  }, [advances, q]);
 
   const site = typeof window !== 'undefined' ? window.location.origin : '';
   const remind = async (d) => {
@@ -108,7 +118,7 @@ export default function DuesPage() {
         <div className="adm-tabs">
           {TABS.map(([k, label]) => (
             <button key={k} className={`adm-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
-              {label}{k === 'remind' && dues ? ` (${dues.filter(needsReminder).length})` : ''}
+              {label}{k === 'remind' && dues ? ` (${dues.filter(needsReminder).length})` : ''}{k === 'ADVANCE' && advances.length ? ` (${advances.length})` : ''}
             </button>
           ))}
         </div>
@@ -118,7 +128,25 @@ export default function DuesPage() {
         </div>
       </div>
 
-      {!dues ? <div className="adm-skel" style={{ height: 280 }} /> : filtered.length === 0 ? (
+      {tab === 'ADVANCE' ? (advanceRows.length === 0 ? (
+        <div className="adm-card adm-empty"><h3>{advances.length ? 'No match' : 'Kisi ka advance jama nahi hai'}</h3></div>
+      ) : (
+        <div className="due-list">
+          <div className="adm-card-sub">Total {inr(advances.reduce((s, a) => s + Number(a.advance), 0))} advance customers ka apne paas hai</div>
+          {advanceRows.map(a => (
+            <div key={a.customerPhone} className="adm-card due-row">
+              <Link href={`/admin/dues/${a.customerPhone}`} className="due-main">
+                <span className="adm-avatar tone-primary">{initials(a.customerName || a.customerPhone)}</span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="adm-truncate" style={{ fontWeight: 700 }}>{a.customerName || 'Customer'} <span className="adm-card-sub">· {a.customerPhone}</span></div>
+                </div>
+                <div className="due-amt" style={{ color: 'var(--adm-success)' }}>{inr(a.advance)}</div>
+                <FiChevronRight className="text-muted adm-hide-mobile" />
+              </Link>
+            </div>
+          ))}
+        </div>
+      )) : !dues ? <div className="adm-skel" style={{ height: 280 }} /> : filtered.length === 0 ? (
         <div className="adm-card adm-empty">
           <FiCheckCircle style={{ color: 'var(--adm-success)' }} />
           <h3>{dues.length === 0 ? 'No pending dues 🎉' : tab === 'remind' ? 'Nobody to remind today' : 'No match'}</h3>

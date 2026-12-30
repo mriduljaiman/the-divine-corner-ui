@@ -41,6 +41,8 @@ export function statementText(ledger, siteUrl) {
     ...ledger.entries.map(e => {
       const when = fmtDate(e.date);
       if (e.type === 'BILL') return `${when}: Purchase ${inr(e.debit)} (${e.description})`;
+      if (e.type === 'ADVANCE') return `${when}: Advance given ${inr(e.credit)}`;
+      if (e.type === 'ADVANCE_RETURN') return `${when}: Advance returned ${inr(e.debit)}`;
       if (e.type === 'WRITE_OFF') return `${when}: Adjusted ${inr(e.credit)}`;
       return `${when}: Paid ${inr(e.credit)}`;
     }),
@@ -48,7 +50,7 @@ export function statementText(ledger, siteUrl) {
     `Total purchases: ${inr(ledger.totalPurchased)}`,
     `Total paid: ${inr(ledger.totalPaid)}`,
     Number(ledger.totalWrittenOff) > 0 ? `Adjusted: ${inr(ledger.totalWrittenOff)}` : null,
-    Number(ledger.balance) > 0 ? `*Balance due: ${inr(ledger.balance)}*` : '*Account settled ✅ — thank you!*',
+    Number(ledger.balance) > 0 ? `*Balance due: ${inr(ledger.balance)}*` : Number(ledger.balance) < 0 ? `*Your advance with us: ${inr(-Number(ledger.balance))}*` : '*Account settled ✅ — thank you!*',
     siteUrl || null,
   ];
   return lines.filter(l => l !== null).join('\n');

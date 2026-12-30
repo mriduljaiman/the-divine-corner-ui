@@ -14,7 +14,9 @@ import { inr, fmtDate, todayIso, normalizePhone, apiError } from '../../../utils
 import { promiseText, daysAgoText, statementText, invalidateDues } from '../../../utils/dues';
 import { dueReminderText, whatsappUrl } from '../../../utils/pos';
 
-const TYPE_LABEL = { BILL: 'Purchase', PAYMENT: 'Payment', WRITE_OFF: 'Written off' };
+const TYPE_LABEL = { BILL: 'Purchase', PAYMENT: 'Payment', WRITE_OFF: 'Written off', ADVANCE: 'Advance', ADVANCE_RETURN: 'Advance returned' };
+const balText = (b) => (Number(b) < 0 ? `${inr(-Number(b))} advance` : inr(b));
+const isDebit = (e) => e.type === 'BILL' || e.type === 'ADVANCE_RETURN';
 
 export default function CustomerKhata() {
   const router = useRouter();
@@ -27,6 +29,7 @@ export default function CustomerKhata() {
   const [dateOpen, setDateOpen] = useState(false);
   const [promise, setPromise] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adv, setAdv] = useState(null);                 // advance form: { giveBack, amount, method, note }
 
   const load = async () => {
     if (!phone) return;
@@ -57,6 +60,23 @@ export default function CustomerKhata() {
       showToast.success(payload.writeOff ? `${inr(payload.amount)} written off` : `${inr(payload.amount)} received`);
       setPayOpen(false);
       invalidateDues();
+      await load();
+    } catch (err) {
+      showToast.error(apiError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveAdvance = async (e) => {
+    e.preventDefault();
+    const amount = Number(adv.amount);
+    if (!(amount > 0)) { showToast.error('Amount daalo'); return; }
+    setBusy(true);
+    try {
+      await adminService.changeAdvance(phone, { amount, paymentMethod: adv.method, note: adv.note.trim() || null, giveBack: adv.giveBack });
+      showToast.success(adv.giveBack ? `${inr(amount)} advance returned` : `${inr(amount)} advance saved`);
+      setAdv(null);
       await load();
     } catch (err) {
       showToast.error(apiError(err));
@@ -103,7 +123,13 @@ export default function CustomerKhata() {
   }
   if (!ledger) return <div className="adm-skel" style={{ height: 420 }} />;
 
-  const balance = Number(ledger.balance);
+  const balance = Number(ledger.balance);               // due minus advance; negative = customer's money with us
+  const due = Number(ledger.totalDue ?? ledger.balance);
+  const advance = Number(ledger.advance || 0);
+  const payDueFromAdvance = () => {
+    const amount = Math.min(due, advance);
+    if (confirm(`${inr(amount)} advance se udhaar me kaat dein?`)) receive({ amount, paymentMethod: 'ADVANCE' });
+  };
 
   return (
     <>
@@ -118,21 +144,22 @@ export default function CustomerKhata() {
         </div>
         <div className="adm-actions">
           <button className="adm-btn" onClick={() => setEntryOpen(true)}><FiPlus /> Add purchase</button>
+          <button className="adm-btn" onClick={() => setAdv({ giveBack: false, amount: '', method: 'CASH', note: '' })}><MdCurrencyRupee /> Take advance</button>
           <button className="adm-btn" onClick={() => window.print()}><FiPrinter /> Print</button>
           <button className="adm-btn whatsapp" onClick={sendStatement}><FaWhatsapp /> Send statement</button>
         </div>
       </div>
 
       <div className="adm-grid adm-grid-main adm-no-print">
-        <section className={`adm-card kh-balance ${balance > 0 ? 'owes' : 'clear'}`}>
-          {balance > 0 ? (
+        <section className={`adm-card kh-balance ${due > 0 ? 'owes' : 'clear'}`}>
+          {due > 0 ? (
             <>
               <div className="adm-kpi-label">Balance due</div>
-              <div className="kh-amount">{inr(balance)}</div>
+              <div className="kh-amount">{inr(due)}</div>
               <div className="kh-promise"><FiCalendar /> {promiseText(ledger.nextDueDate)}</div>
               <div className="kh-actions">
                 <button className="adm-btn success lg" onClick={() => setPayOpen(true)}><MdCurrencyRupee /> Receive payment</button>
-                <button className="adm-btn whatsapp lg" onClick={sendReminder}><FaWhatsapp /> Remind</button>
+                {balance > 0 && <button className="adm-btn whatsapp lg" onClick={sendReminder}><FaWhatsapp /> Remind</button>}
                 <button className="adm-btn lg" onClick={() => { setPromise(ledger.nextDueDate || ''); setDateOpen(true); }}><FiCalendar /> Promise date</button>
               </div>
             </>
@@ -143,12 +170,19 @@ export default function CustomerKhata() {
               <div className="adm-card-sub">Nothing pending. Hisab poora ✅</div>
             </>
           )}
+          {advance > 0 && (
+            <div className="kh-advance">
+              <span>Advance jama: <b>{inr(advance)}</b></span>
+              {due > 0 && <button className="adm-btn sm success" disabled={busy} onClick={payDueFromAdvance}>Udhaar me kaato</button>}
+              <button className="adm-btn sm" disabled={busy} onClick={() => setAdv({ giveBack: true, amount: String(advance), method: 'CASH', note: '' })}>Return advance</button>
+            </div>
+          )}
         </section>
         <section className="adm-card">
           <div className="adm-row"><span className="text-muted">Total purchases</span><b>{inr(ledger.totalPurchased)}</b></div>
           <div className="adm-row"><span className="text-muted">Total paid</span><b className="text-success">{inr(ledger.totalPaid)}</b></div>
           {Number(ledger.totalWrittenOff) > 0 && <div className="adm-row"><span className="text-muted">Written off</span><b>{inr(ledger.totalWrittenOff)}</b></div>}
-          <div className="adm-row total"><span>Balance</span><span className={balance > 0 ? 'text-danger' : 'text-success'}>{inr(balance)}</span></div>
+          <div className="adm-row total"><span>{balance < 0 ? 'Advance' : 'Balance'}</span><span className={balance > 0 ? 'text-danger' : 'text-success'}>{inr(Math.abs(balance))}</span></div>
           <div className="adm-card-sub" style={{ marginTop: 6 }}>{openBills.length} bill{openBills.length === 1 ? '' : 's'} pending</div>
         </section>
       </div>
@@ -167,13 +201,13 @@ export default function CustomerKhata() {
               <div className="kh-m-top">
                 <span className={`adm-badge ${e.type === 'BILL' ? 'pending' : e.type === 'WRITE_OFF' ? 'neutral' : 'success'}`}>{TYPE_LABEL[e.type]}</span>
                 <span className="adm-card-sub">{fmtDate(e.date)}</span>
-                <b className={e.type === 'BILL' ? '' : 'text-success'} style={{ marginLeft: 'auto' }}>
-                  {e.type === 'BILL' ? `+ ${inr(e.debit)}` : `− ${inr(e.credit)}`}
+                <b className={isDebit(e) ? '' : 'text-success'} style={{ marginLeft: 'auto' }}>
+                  {isDebit(e) ? `+ ${inr(e.debit)}` : `− ${inr(e.credit)}`}
                 </b>
               </div>
               <div className="kh-desc">{e.description}{e.type === 'BILL' && <> · <Link href={`/admin/bills/${e.billId}`} className="kh-ref">{e.reference}</Link></>}</div>
               {e.note && <div className="adm-card-sub">📝 {e.note}</div>}
-              <div className="adm-card-sub">Balance after: <b className={Number(e.balance) > 0 ? 'text-danger' : ''}>{inr(e.balance)}</b></div>
+              <div className="adm-card-sub">Balance after: <b className={Number(e.balance) > 0 ? 'text-danger' : ''}>{balText(e.balance)}</b></div>
             </div>
           ))}
         </div>
@@ -196,7 +230,7 @@ export default function CustomerKhata() {
                   </td>
                   <td className="num">{Number(e.debit) > 0 ? inr(e.debit) : ''}</td>
                   <td className="num text-success">{Number(e.credit) > 0 ? inr(e.credit) : ''}</td>
-                  <td className="num"><b className={Number(e.balance) > 0 ? 'text-danger' : ''}>{inr(e.balance)}</b></td>
+                  <td className="num"><b className={Number(e.balance) > 0 ? 'text-danger' : ''}>{balText(e.balance)}</b></td>
                 </tr>
               ))}
             </tbody>
@@ -208,11 +242,11 @@ export default function CustomerKhata() {
         <div className="adm-modal-backdrop" onClick={() => setPayOpen(false)}>
           <div className="adm-modal" onClick={e => e.stopPropagation()} role="dialog" aria-label="Receive payment">
             <div className="adm-modal-head">
-              <h3>Receive payment · due {inr(balance)}</h3>
+              <h3>Receive payment · due {inr(due)}</h3>
               <button className="adm-icon-btn" onClick={() => setPayOpen(false)} aria-label="Close"><FiX /></button>
             </div>
             <div className="adm-modal-body">
-              <PaymentForm maxAmount={balance} minDate={firstOpenDate} busy={busy} onSubmit={receive} onCancel={() => setPayOpen(false)} />
+              <PaymentForm maxAmount={due} minDate={firstOpenDate} busy={busy} onSubmit={receive} onCancel={() => setPayOpen(false)} />
               <p className="adm-hint" style={{ marginTop: 10 }}>Oldest bills are settled first.</p>
             </div>
           </div>
@@ -245,6 +279,37 @@ export default function CustomerKhata() {
         </div>
       )}
 
+      {adv && (
+        <div className="adm-modal-backdrop" onClick={() => setAdv(null)}>
+          <form className="adm-modal" onClick={e => e.stopPropagation()} onSubmit={saveAdvance}>
+            <div className="adm-modal-head">
+              <h3>{adv.giveBack ? `Return advance · ${inr(advance)} jama` : 'Take advance'}</h3>
+              <button type="button" className="adm-icon-btn" onClick={() => setAdv(null)} aria-label="Close"><FiX /></button>
+            </div>
+            <div className="adm-modal-body">
+              <div className="adm-field">
+                <label className="adm-label" htmlFor="adv-amount">Amount <span className="req">*</span></label>
+                <input id="adv-amount" className="adm-input" type="number" inputMode="decimal" step="0.01" min="0.01" autoFocus
+                  max={adv.giveBack ? advance : undefined} value={adv.amount} onChange={e => setAdv(a => ({ ...a, amount: e.target.value }))} />
+              </div>
+              <div className="adm-chips" style={{ margin: '12px 0' }}>
+                {['CASH', 'UPI', 'CARD'].map(m => (
+                  <button key={m} type="button" className={`adm-chip ${adv.method === m ? 'active' : ''}`} onClick={() => setAdv(a => ({ ...a, method: m }))}>{m}</button>
+                ))}
+              </div>
+              <div className="adm-field">
+                <label className="adm-label" htmlFor="adv-note">Note</label>
+                <input id="adv-note" className="adm-input" maxLength={500} placeholder="Optional" value={adv.note} onChange={e => setAdv(a => ({ ...a, note: e.target.value }))} />
+              </div>
+            </div>
+            <div className="adm-modal-foot">
+              <button type="button" className="adm-btn" onClick={() => setAdv(null)}>Cancel</button>
+              <button type="submit" className="adm-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {entryOpen && (
         <DueEntryForm initialPhone={phone} initialName={ledger.customerName || ''} onClose={() => setEntryOpen(false)}
           onSaved={() => { setEntryOpen(false); showToast.success('Entry added'); invalidateDues(); load(); }} />
@@ -258,6 +323,7 @@ export default function CustomerKhata() {
         .kh-balance :global(.kh-ok) { font-size: 2.4rem; color: var(--adm-success); }
         .kh-promise { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--adm-text-2); font-size: 0.9rem; }
         .kh-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+        .kh-advance { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; color: var(--adm-success); }
         .kh-desc { font-size: 0.85rem; margin-top: 4px; }
         .kh-ref { font-weight: 600; font-size: 0.82rem; }
         .kh-print-head { display: none; margin-bottom: 12px; }

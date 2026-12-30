@@ -34,6 +34,11 @@ export const adminService = {
   customerBills: (phone) => api.get(`/admin/pos/customers/${encodeURIComponent(phone)}/bills`),
   collectFromCustomer: (phone, data) => api.post(`/admin/pos/customers/${encodeURIComponent(phone)}/payments`, data),
 
+  // customer advance (money the shop is holding)
+  advances: () => api.get('/admin/pos/advances'),
+  advanceBalance: (phone) => api.get(`/admin/pos/customers/${encodeURIComponent(phone)}/advance`),
+  changeAdvance: (phone, data) => api.post(`/admin/pos/customers/${encodeURIComponent(phone)}/advance`, data),
+
   // loyalty points
   loyaltySettings: () => api.get('/admin/loyalty/settings'),
   saveLoyaltySettings: (data) => api.put('/admin/loyalty/settings', data),

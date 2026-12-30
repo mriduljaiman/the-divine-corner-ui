@@ -42,6 +42,9 @@ export default function Receipt({ bill, site }) {
       {pointsOff > 0 && <div className="r-line"><span>The Divine Corner Points:-</span><span>{inr(pointsOff, { decimals: true })}</span></div>}
       <div className="r-line r-total"><span>TOTAL ({bill.totalQuantity} items)</span><span>{inr(bill.total)}</span></div>
       <div className="r-line"><span>Paid ({bill.paymentMethod})</span><span>{inr(bill.amountPaid)}</span></div>
+      {Number(bill.advanceUsed) > 0 && <div className="r-line"><span>&nbsp;&nbsp;incl. from advance</span><span>{inr(bill.advanceUsed)}</span></div>}
+      {Number(bill.oldDuePaid) > 0 && <div className="r-line"><span>Old due paid (extra)</span><span>{inr(bill.oldDuePaid)}</span></div>}
+      {Number(bill.advanceAdded) > 0 && <div className="r-line"><span>Kept as advance (extra)</span><span>{inr(bill.advanceAdded)}</span></div>}
       {Number(bill.amountDue) > 0 && <div className="r-line r-due"><span>Balance due</span><span>{inr(bill.amountDue)}</span></div>}
       {hasPoints && !bill.voided && (
         <>

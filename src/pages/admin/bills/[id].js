@@ -64,7 +64,10 @@ export default function BillDetailPage() {
   };
 
   const voidIt = async () => {
-    const reason = prompt('Why are you voiding this bill? (stock will be returned)');
+    const reason = prompt(['Why are you voiding this bill? (stock will be returned)',
+      Number(bill.advanceAdded) > 0 && `Note: ${inr(bill.advanceAdded)} advance from this bill stays with the customer — return it from the khata if needed.`,
+      Number(bill.oldDuePaid) > 0 && `Note: ${inr(bill.oldDuePaid)} already paid against old dues stays as it is.`,
+    ].filter(Boolean).join('\n'));
     if (!reason || !reason.trim()) return;
     try {
       const { data } = await adminService.voidBill(bill.id, reason.trim());
@@ -117,6 +120,9 @@ export default function BillDetailPage() {
             <div className="adm-row"><span className="text-muted">Mobile</span><a href={`tel:${bill.customerPhone}`}>{bill.customerPhone}</a></div>
             <div className="adm-row"><span className="text-muted">Total</span><b>{inr(bill.total)}</b></div>
             <div className="adm-row"><span className="text-muted">Paid</span><b className="text-success">{inr(bill.amountPaid)}</b></div>
+            {Number(bill.advanceUsed) > 0 && <div className="adm-row"><span className="text-muted">— from advance</span><span>{inr(bill.advanceUsed)}</span></div>}
+            {Number(bill.oldDuePaid) > 0 && <div className="adm-row"><span className="text-muted">Extra → old due</span><b>{inr(bill.oldDuePaid)}</b></div>}
+            {Number(bill.advanceAdded) > 0 && <div className="adm-row"><span className="text-muted">Extra → advance</span><b>{inr(bill.advanceAdded)}</b></div>}
             <div className="adm-row"><span className="text-muted">Due</span><b className={hasDue ? 'text-danger' : ''}>{inr(bill.amountDue)}</b></div>
             {hasDue && <div className="adm-row"><span className="text-muted">Reminder</span><span>{promiseText(bill.dueDate)}</span></div>}
             {Number(bill.writtenOff) > 0 && <div className="adm-row"><span className="text-muted">Written off</span><b>{inr(bill.writtenOff)}</b></div>}
@@ -137,7 +143,7 @@ export default function BillDetailPage() {
             <Link href={`/admin/dues/${bill.customerPhone}`} className="adm-btn sm block">Customer khata</Link>
           </div>
           <div className="adm-card">
-            <h2 className="adm-card-title" style={{ marginBottom: 10 }}>Payments received later</h2>
+            <h2 className="adm-card-title" style={{ marginBottom: 10 }}>Other payments on this bill</h2>
             {(bill.payments || []).length === 0 ? <div className="adm-card-sub">None</div> : bill.payments.map(p => (
               <div key={p.id} className="adm-row">
                 <span>{fmtDate(p.paidAt)} <span className={`adm-badge ${p.paymentMethod === 'WRITE_OFF' ? 'danger' : 'neutral'}`}>{p.paymentMethod === 'WRITE_OFF' ? 'Written off' : p.paymentMethod}</span>{p.note ? <div className="adm-card-sub">{p.note}</div> : null}</span>

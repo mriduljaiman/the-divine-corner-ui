@@ -22,7 +22,7 @@ import { counterStock } from '../../utils/stock';
 const METHODS = [['CASH', 'Cash'], ['UPI', 'UPI'], ['CARD', 'Card']];
 const emptyCustomer = () => ({
   phone: '', name: '', notes: '', method: 'CASH', paid: '', fullPaid: true, dueDate: '', finalPrice: '', shortfall: '', billDate: '',
-  usePoints: false, redeemPoints: '', gifts: [],
+  usePoints: false, redeemPoints: '', gifts: [], useAdvance: false, extraTo: '',
 });
 const emptyManual = () => ({ name: '', qty: '1', price: '' });
 
@@ -38,6 +38,7 @@ export default function PosPage() {
   const [showCost, setShowCost] = useState(new Set());
   const [flash, setFlash] = useState(null);
   const [prevDue, setPrevDue] = useState(null);
+  const [advance, setAdvance] = useState(0);            // customer's money lying with the shop
   const autoNameRef = useRef('');                       // name we filled in from the number (safe to replace)
   const [custQuery, setCustQuery] = useState(null);     // { field: 'name'|'phone', q } being typed → customer search
   const [custHits, setCustHits] = useState([]);         // billing + registered customers matching it
@@ -213,8 +214,10 @@ export default function PosPage() {
   const phone = normalizePhone(customer.phone);
   useEffect(() => {
     setPrevDue(null);
+    setAdvance(0);
     if (!phone) return;
     let alive = true;
+    adminService.advanceBalance(phone).then(({ data }) => { if (alive) setAdvance(Number(data.advance || 0)); }).catch(() => {});
     adminService.customerBills(phone).then(({ data }) => {
       if (!alive) return;
       const due = data.filter(b => !b.voided).reduce((s, b) => s + Number(b.amountDue || 0), 0);
@@ -326,7 +329,18 @@ export default function PosPage() {
   const afterPoints = r2(priced - redeemValue);
   // money settled on this bill after billing (dues received / written off) — only when editing
   const already = editing ? editing.already : 0;
-  const received = customer.fullPaid ? afterPoints : Math.min(Math.max(Number(customer.paid || 0), 0) + already, afterPoints);
+  // customer's advance pays first, the rest comes as money now (an edited bill keeps the advance it already used)
+  const advanceUsed = !editing && customer.useAdvance ? r2(Math.min(advance, afterPoints)) : 0;
+  const settled = r2(already + advanceUsed);
+  const toPay = Math.max(0, r2(afterPoints - settled));
+  const paidNow = Math.max(Number(customer.paid || 0), 0);
+  const received = customer.fullPaid ? afterPoints : Math.min(r2(paidNow + settled), afterPoints);
+  // gave more than the bill (₹100 for ₹90): against the old due, kept as advance, or handed back
+  const extra = !editing && !customer.fullPaid && lines.length > 0 ? Math.max(0, r2(paidNow - toPay)) : 0;
+  const oldDue = Number(prevDue?.due || 0);
+  const extraTo = customer.extraTo === 'OLD_DUE' && !(oldDue > 0) ? '' : customer.extraTo;
+  const extraForDue = extraTo === 'OLD_DUE' ? r2(Math.min(extra, oldDue)) : 0;
+  const extraForAdvance = extraTo === 'OLD_DUE' ? r2(extra - extraForDue) : extraTo === 'ADVANCE' ? extra : 0;
   const gap = r2(afterPoints - received);
   // When less money comes in, the cashier must say whether the rest is a bargain or udhaar
   const billDiscount = r2(priceDiscount + (gap > 0 && customer.shortfall === 'DISCOUNT' ? gap : 0));
@@ -349,8 +363,9 @@ export default function PosPage() {
     price: lines.some(l => !(Number(l.unitPrice) > 0)) ? 'Every item needs a price' : '',
     finalPrice: customer.finalPrice !== '' && !(finalNum > 0 && finalNum <= totals.total)
       ? `Final price must be between ₹1 and ${inr(totals.total)}` : '',
-    paid: !customer.fullPaid && (customer.paid === '' || Number(customer.paid) < 0 || Number(customer.paid) > r2(afterPoints - already))
-      ? `Received amount must be between ₹0 and ${inr(r2(afterPoints - already))}` : '',
+    paid: !customer.fullPaid && (customer.paid === '' || Number(customer.paid) < 0 || (editing && Number(customer.paid) > toPay))
+      ? (editing ? `Received amount must be between ₹0 and ${inr(toPay)}` : 'Enter the amount received') : '',
+    extra: extra > 0 && !extraTo ? `${inr(extra)} zyada mila — choose: ${oldDue > 0 ? 'purana udhaar, ' : ''}advance ya wapas` : '',
     already: already > 0 && afterPoints < already ? `${inr(already)} was already received later on this bill — total can't be less` : '',
     billDate: customer.billDate && customer.billDate > todayIso() ? 'Bill date cannot be in the future' : '',
     shortfall: gap > 0 && !customer.shortfall ? `₹${gap} kam mila — choose: bargain discount or udhaar (due)` : '',
@@ -366,7 +381,10 @@ export default function PosPage() {
         customerName: customer.name.trim() || null,
         customerPhone: phone,
         paymentMethod: customer.method,
-        amountPaid: r2(Math.max(0, received - already)),
+        amountPaid: r2(Math.max(0, received - settled)),
+        useAdvance: advanceUsed > 0 ? advanceUsed : null,
+        extraAmount: extra > 0 && extraTo !== 'RETURN' ? extra : null,
+        extraTo: extra > 0 && extraTo !== 'RETURN' ? extraTo : null,
         billDiscount: billDiscount > 0 ? billDiscount : null,
         redeemPoints: redeemPts > 0 ? redeemPts : null,
         giftIds: canRedeem && chosenGifts.length ? chosenGifts.map(g => g.id) : null,
@@ -610,6 +628,9 @@ export default function PosPage() {
             {prevDue && prevDue.bills > 0 && prevDue.due === 0 && (
               <span className="adm-badge success" style={{ alignSelf: 'flex-start' }}>Returning customer · {prevDue.bills} bills</span>
             )}
+            {advance > 0 && (
+              <span className="adm-badge success" style={{ alignSelf: 'flex-start' }}>Advance jama {inr(advance)}</span>
+            )}
             {loyaltyOn && points && (
               <span className="adm-badge info" style={{ alignSelf: 'flex-start' }}>
                 <FiGift style={{ verticalAlign: -2 }} /> {fmtPoints(points.balance)} points · worth {inr(points.balanceValue)}
@@ -702,6 +723,20 @@ export default function PosPage() {
             <div className="adm-row"><span className="text-muted">Points to be earned</span><span className="text-success">+ {fmtPoints(willEarn)}</span></div>
           )}
 
+          {!editing && advance > 0 && lines.length > 0 && (
+            <label className="pos-switch" style={{ marginTop: 10 }}>
+              <input type="checkbox" checked={!!customer.useAdvance}
+                onChange={e => setCustomer(c => ({ ...c, useAdvance: e.target.checked }))} />
+              <span>Advance use karo ({inr(advance)} jama hai)</span>
+            </label>
+          )}
+          {advanceUsed > 0 && (
+            <>
+              <div className="adm-row"><span className="text-muted">From advance</span><span className="text-success">− {inr(advanceUsed)}</span></div>
+              <div className="adm-row"><span className="text-muted">To pay now</span><b>{inr(toPay)}</b></div>
+            </>
+          )}
+
           <div className="adm-chips" style={{ margin: '12px 0' }}>
             {METHODS.map(([v, label]) => (
               <button key={v} type="button" className={`adm-chip ${customer.method === v ? 'active' : ''}`}
@@ -711,8 +746,8 @@ export default function PosPage() {
 
           <label className="pos-switch">
             <input type="checkbox" checked={customer.fullPaid}
-              onChange={e => setCustomer(c => ({ ...c, fullPaid: e.target.checked, shortfall: '', paid: e.target.checked ? '' : String(r2(afterPoints - already)) }))} />
-            <span>Paid in full</span>
+              onChange={e => setCustomer(c => ({ ...c, fullPaid: e.target.checked, shortfall: '', extraTo: '', paid: e.target.checked ? '' : String(toPay) }))} />
+            <span>Paid in full{!editing && <span className="adm-card-sub" style={{ display: 'block' }}>Kam ya zyada diya? Tick hatao aur amount likho</span>}</span>
           </label>
 
           {!customer.fullPaid && (
@@ -727,6 +762,27 @@ export default function PosPage() {
             <div className="adm-row"><span className="text-muted">Received later on this bill</span><span>{inr(already)}</span></div>
           )}
           {touched && errors.already && <span className="adm-error-text">{errors.already}</span>}
+          {extra > 0 && (
+            <div className={`pos-gap ${touched && errors.extra ? 'invalid' : ''}`}>
+              <div><b>{inr(extra)}</b> zyada mila — iska kya karna hai?</div>
+              <div className="pos-gap-btns">
+                {[
+                  oldDue > 0 && ['OLD_DUE', `Purane udhaar me kaato (${inr(oldDue)})`],
+                  ['ADVANCE', 'Advance jama rakho'],
+                  ['RETURN', 'Wapas de diya'],
+                ].filter(Boolean).map(([v, label]) => (
+                  <button key={v} type="button" className={`adm-chip ${extraTo === v ? 'active' : ''}`}
+                    onClick={() => setCustomer(c => ({ ...c, extraTo: v }))}>{label}</button>
+                ))}
+              </div>
+              {extraForDue > 0 && (
+                <div style={{ marginTop: 8 }}>Purana udhaar {inr(oldDue)} − {inr(extraForDue)} = <b>{inr(r2(oldDue - extraForDue))} baki</b></div>
+              )}
+              {extraForAdvance > 0 && (
+                <div style={{ marginTop: 8 }}>{inr(extraForAdvance)} advance me jama hoga, agle bill me use kar sakte ho.</div>
+              )}
+            </div>
+          )}
           {gap > 0 && (
             <div className={`pos-gap ${touched && errors.shortfall ? 'invalid' : ''}`}>
               <div><b>{inr(gap)}</b> kam mila — ye kya hai?</div>
