@@ -4,6 +4,7 @@ import Seo from '../components/Seo';
 import { FiTruck, FiShield, FiHeadphones, FiArrowRight } from 'react-icons/fi';
 import { MdCurrencyRupee } from 'react-icons/md';
 import ProductCard from '../components/ProductCard';
+import PrintMockup from '../components/upload/PrintMockup';
 import PromoPopup from '../components/poster/PromoPopup';
 import { productService } from '../services/productService';
 import { categoryService } from '../services/categoryService';
@@ -93,6 +94,15 @@ export default function Home({ initial }) {
           </div>
         ))}
       </section>
+
+      <Link href="/upload" className="up-promo">
+        <span className="up-promo-art"><PrintMockup type="MAGAZINE" viewBox="50 0 210 300" /></span>
+        <span className="up-promo-text">
+          <b>Upload a photo, we print it</b>
+          <small>Passport photos, magazines, frames, stickers and more</small>
+          <span>See samples and upload <FiArrowRight /></span>
+        </span>
+      </Link>
 
       {/* Categories */}
       {categories.length > 0 && (

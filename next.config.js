@@ -2,6 +2,8 @@ const withPWA = require('next-pwa')({
   dest: 'public',
   register: true,
   skipWaiting: true,
+  // the default reloads the page when the internet comes back, which would kill a running upload
+  reloadOnOnline: false,
   disable: process.env.NODE_ENV === 'development',
   // the admin-only barcode decoder (1MB wasm) must not be precached on every visitor's phone
   publicExcludes: ['!noprecache/**/*', '!zxing/**/*'],

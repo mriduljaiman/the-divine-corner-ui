@@ -1,6 +1,7 @@
 import '../styles/globals.css';
 import '../styles/admin.css';
 import '../styles/store.css';
+import '../styles/upload.css';
 import { useRouter } from 'next/router';
 import { Inter } from 'next/font/google';
 import dynamic from 'next/dynamic';

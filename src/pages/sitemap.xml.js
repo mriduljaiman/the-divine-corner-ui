@@ -3,7 +3,7 @@ import { SHOP } from '../config/shop';
 import { serverGet } from '../utils/serverApi';
 import { productPath, categoryPath } from '../utils/urls';
 
-const STATIC_PATHS = ['/', '/jaipur', '/jaipur/laddu-gopal-dress-size-chart', '/products', '/categories', '/about', '/contact', '/shipping-policy', '/return-policy'];
+const STATIC_PATHS = ['/', '/jaipur', '/jaipur/laddu-gopal-dress-size-chart', '/upload', '/products', '/categories', '/about', '/contact', '/shipping-policy', '/return-policy'];
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 

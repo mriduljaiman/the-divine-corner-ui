@@ -5,11 +5,12 @@ import { useRouter } from 'next/router';
 import {
   FiGrid, FiShoppingBag, FiFileText, FiAlertCircle, FiPackage, FiTag, FiLayers,
   FiSearch, FiTruck, FiUsers, FiMenu, FiX, FiLogOut, FiExternalLink, FiMaximize,
-  FiShoppingCart, FiMoreHorizontal, FiGift, FiSliders,
+  FiShoppingCart, FiMoreHorizontal, FiGift, FiSliders, FiUploadCloud,
 } from 'react-icons/fi';
 import { MdCurrencyRupee } from 'react-icons/md';
 import { useAuth } from '../../context/AuthContext';
 import { useDueReminders } from '../../utils/dues';
+import { useNewUploads } from '../../utils/newUploads';
 import { preloadDetector } from '../../utils/barcodeReader';
 
 export const ADMIN_NAV = [
@@ -21,6 +22,7 @@ export const ADMIN_NAV = [
       { href: '/admin/bills', label: 'Bills', icon: FiFileText },
       { href: '/admin/dues', label: 'Dues', icon: FiAlertCircle },
       { href: '/admin/orders', label: 'Online Orders', icon: FiShoppingBag },
+      { href: '/admin/uploads', label: 'Customer Uploads', icon: FiUploadCloud },
     ],
   },
   {
@@ -78,6 +80,7 @@ export default function AdminLayout({ title, children }) {
   const ready = !loading && isAdmin();
   const pathname = router.pathname;
   const remindCount = useDueReminders(ready, router.asPath);
+  const newUploads = useNewUploads(ready, router.asPath);
 
   // get the barcode decoder ready in the background so "Scan" opens instantly
   useEffect(() => {
@@ -107,6 +110,7 @@ export default function AdminLayout({ title, children }) {
                   <Icon size={18} />
                   <span>{label}</span>
                   {href === '/admin/dues' && remindCount > 0 && <span className="adm-nav-badge" title="Customers to remind today">{remindCount}</span>}
+                  {href === '/admin/uploads' && newUploads > 0 && <span className="adm-nav-badge" title="New uploads">{newUploads}</span>}
                 </Link>
               ))}
             </div>

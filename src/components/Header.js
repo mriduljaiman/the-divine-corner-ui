@@ -8,7 +8,7 @@ import { categoryPath } from '../utils/urls';
 import { openChat, warmChat } from './TawkTo';
 import {
   FiMenu, FiX, FiShoppingCart, FiUser, FiLogOut,
-  FiSettings, FiSearch, FiChevronRight, FiMessageCircle,
+  FiSettings, FiSearch, FiChevronRight, FiMessageCircle, FiUploadCloud,
 } from 'react-icons/fi';
 
 const Header = () => {
@@ -148,6 +148,9 @@ const Header = () => {
         </div>
 
         <nav className="drawer-nav">
+          <Link href="/upload" className="drawer-nav-link drawer-admin-link">
+            <span><FiUploadCloud size={16} style={{ marginRight: 8, verticalAlign: -3 }} />Upload</span><FiChevronRight size={15} />
+          </Link>
           <Link href="/" className="drawer-nav-link">
             <span>Home</span><FiChevronRight size={15} />
           </Link>
