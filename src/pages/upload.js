@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
-  FiUploadCloud, FiCheck, FiX, FiRefreshCw, FiLock, FiDownload, FiCheckCircle, FiPlus, FiMinus, FiArrowRight,
+  FiUploadCloud, FiCheck, FiX, FiRefreshCw, FiDownload, FiCheckCircle, FiPlus, FiMinus,
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 import Seo from '../components/Seo';
 import PrintMockup from '../components/upload/PrintMockup';
 import useUploads from '../components/upload/useUploads';
 import { useAuth } from '../context/AuthContext';
-import { uploadService } from '../services/uploadService';
+import { uploadService, hasUploadHistory } from '../services/uploadService';
 import { UPLOAD_TYPES, UPLOAD_STATUS, NOT_SURE, uploadType, uploadTypeBySlug } from '../config/uploadTypes';
 import { SHOP } from '../config/shop';
 import { PHONE_INPUT_PROPS, apiError, fmtDate, normalizePhone, phoneInput } from '../utils/format';
@@ -72,7 +71,7 @@ function MyUploads({ list, onMore, hasMore }) {
 
 export default function UploadPage() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth(); // login is optional
   const { items, busy, add, retry, remove, clear } = useUploads();
   const [typeValue, setTypeValue] = useState(null);
   const [form, setForm] = useState({ name: '', phone: '', size: '', quantity: 1, note: '' });
@@ -91,7 +90,7 @@ export default function UploadPage() {
     setForm(f => ({ ...f, size: '', quantity: t.qty }));
   }, []);
 
-  // /upload?for=passport-photo opens with that product picked (links from other pages, back from login)
+  // /upload?for=passport-photo opens with that product picked (links from other pages)
   useEffect(() => {
     const t = router.isReady && uploadTypeBySlug(router.query.for);
     if (t && t.value !== typeValue) applyType(t);
@@ -107,7 +106,11 @@ export default function UploadPage() {
       setMine(m => ({ list: page ? [...m.list, ...data.content] : data.content, page, last: data.last }));
     } catch { /* the page works without the history */ }
   };
-  useEffect(() => { if (user?.id) loadMine(); }, [user?.id]);
+  useEffect(() => {
+    if (authLoading) return;
+    setMine({ list: [], page: 0, last: true }); // login or logout: never show the previous person's files
+    if (hasUploadHistory()) loadMine();
+  }, [authLoading, user?.id]);
 
   const showWork = () => setTimeout(() => workRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   const pick = (t) => {
@@ -120,7 +123,7 @@ export default function UploadPage() {
   const onDrop = (e) => {
     e.preventDefault();
     setDragging(false);
-    if (user) addFiles(e.dataTransfer.files);
+    addFiles(e.dataTransfer.files);
   };
 
   const done = items.filter(i => i.status === 'done');
@@ -200,27 +203,16 @@ export default function UploadPage() {
 
           <form className="up-form" onSubmit={submit}>
             <h3>Your files</h3>
-            {!user && !authLoading ? (
-              <div className="up-login">
-                <FiLock size={26} />
-                <b>Login to upload</b>
-                <p>Your files stay private, and you can see the status here later.</p>
-                <Link className="up-btn primary" href={`/auth/login?redirect=${encodeURIComponent(`/upload?for=${type.slug}`)}`}>Login or register <FiArrowRight /></Link>
-              </div>
-            ) : (
-              <>
-                <button type="button" className={`up-drop ${dragging ? 'over' : ''} ${items.length ? 'small' : ''}`} onClick={() => inputRef.current?.click()}
-                  onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
-                  <FiUploadCloud size={items.length ? 22 : 38} />
-                  <span><b>{items.length ? 'Add more files' : 'Choose photos or files'}</b>
-                    <small>{items.length ? 'Photo, PDF, ZIP or design file' : 'Photo, PDF, video, ZIP, CDR, PSD or any other file, up to 1 GB each'}</small></span>
-                </button>
-                {/* no "accept": phones may convert or shrink photos when a type is asked for */}
-                <input ref={inputRef} type="file" multiple hidden onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
-                {items.length > 0 && <ul className="up-files">{items.map(i => <FileRow key={i.key} item={i} onRetry={retry} onRemove={remove} />)}</ul>}
-                {busy && <p className="up-hint">Keep this page open. If the internet drops, the upload continues by itself when it is back.</p>}
-              </>
-            )}
+            <button type="button" className={`up-drop ${dragging ? 'over' : ''} ${items.length ? 'small' : ''}`} onClick={() => inputRef.current?.click()}
+              onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
+              <FiUploadCloud size={items.length ? 22 : 38} />
+              <span><b>{items.length ? 'Add more files' : 'Choose photos or files'}</b>
+                <small>{items.length ? 'Photo, PDF, ZIP or design file' : 'Photo, PDF, video, ZIP, CDR, PSD or any other file, up to 1 GB each'}</small></span>
+            </button>
+            {/* no "accept": phones may convert or shrink photos when a type is asked for */}
+            <input ref={inputRef} type="file" multiple hidden onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
+            {items.length > 0 && <ul className="up-files">{items.map(i => <FileRow key={i.key} item={i} onRetry={retry} onRemove={remove} />)}</ul>}
+            {busy && <p className="up-hint">Keep this page open. If the internet drops, the upload continues by itself when it is back.</p>}
 
             <h3>Details</h3>
             {type.sizes.length > 0 && (
@@ -254,7 +246,7 @@ export default function UploadPage() {
         </section>
       )}
 
-      {user && <MyUploads list={mine.list} hasMore={!mine.last} onMore={() => loadMine(mine.page + 1)} />}
+      <MyUploads list={mine.list} hasMore={!mine.last} onMore={() => loadMine(mine.page + 1)} />
     </div>
   );
 }

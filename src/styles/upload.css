@@ -59,10 +59,6 @@
 .up-retry { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid #fca5a5; background: #fff; color: #b91c1c; font: inherit; font-size: 0.83rem; font-weight: 600; cursor: pointer; }
 .up-hint { font-size: 0.82rem; color: var(--up-soft); margin: 10px 0 0; line-height: 1.5; }
 .up-hint.center { text-align: center; }
-.up-login { text-align: center; padding: 26px 18px; background: #fdf6f8; border: 1px solid #ecd3dc; border-radius: 14px; }
-.up-login > svg { color: var(--up-brand); }
-.up-login b { display: block; font-size: 1.05rem; margin-top: 6px; }
-.up-login p { margin: 4px 0 14px; color: var(--up-soft); font-size: 0.9rem; }
 
 .up-field { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
 .up-field > label, .up-field legend { display: block; font-size: 0.86rem; font-weight: 600; margin-bottom: 7px; padding: 0; }
